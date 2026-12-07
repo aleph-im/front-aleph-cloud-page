@@ -64,7 +64,7 @@ export const blockchains: Record<BlockchainId, Blockchain> = {
     eip155: true,
     solana: false,
     currency: 'ETH',
-    explorerUrl: 'https://basescan.org',
+    explorerUrl: 'https://basescan.org/',
     rpcUrl: 'https://mainnet.base.org',
   },
   [BlockchainId.SOL]: {
