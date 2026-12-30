@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import useFetchPricingAggregate from './useFetchPricingAggregate'
 import { EntityType } from '@/helpers/constants'
 import Err from '@/helpers/errors'
-import { PriceType } from '@/domain/cost'
+import { PriceType, PricingAggregate } from '@/domain/cost'
 
 export type Tier = ReducedCRNSpecs & {
   disabled?: boolean
@@ -16,6 +16,7 @@ export type UseDefaultTiersProps = {
 
 export type UseDefaultTiersReturn = {
   defaultTiers: Tier[]
+  pricingAggregate?: PricingAggregate
 }
 
 export const DEFAULT_TIERS: {
@@ -93,5 +94,8 @@ export function useDefaultTiers(
     }
   }, [loadingPricingAggregate, pricingAggregate, type, gpuModel])
 
-  return { defaultTiers }
+  return {
+    defaultTiers,
+    pricingAggregate: loadingPricingAggregate ? undefined : pricingAggregate,
+  }
 }
