@@ -66,7 +66,10 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
                 type="credit"
                 value={row.price}
                 duration={'h'}
-                decimals={type === EntityType.GpuInstance ? 6 : 4}
+                decimals={
+                  // Six USD decimals preserve whole credits (129,375 credits/h = $0.129375/h).
+                  type === EntityType.GpuInstance ? 6 : 4
+                }
               />
             )}
           </span>

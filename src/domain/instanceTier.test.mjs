@@ -1,7 +1,12 @@
-// Run with Node 22.18+ or 24+ using node --test src/domain/instanceTier.test.mjs
+// Run npm test with Node 22.18+ (22.x) or 24+.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { tierHourlyCredits, updateSpecsStorage } from './instanceTier.ts'
+import {
+  gpuTiersForModel,
+  nodeSelectionKey,
+  tierHourlyCredits,
+  updateSpecsStorage,
+} from './instanceTier.ts'
 
 const rate = (credit) => ({ price: { computeUnit: { credit } } })
 const group = (model, computeUnits, credit) => ({
@@ -59,14 +64,78 @@ test('rejects a stale CPU, RAM or disk value for a known GPU model', () => {
   }
 })
 
-test('withholds conflicting rates for the same model and tier', () => {
-  const rates = { ...pricing, instanceGpuStandard: group('A100', 16, '43125') }
+test('changing GPUs on the same node invalidates a cached selection', () => {
+  const node = { hash: 'one-host' }
+  const gpu = { model: 'RTX 3090', device_id: '10de:2204', pci_host: '01:00.0' }
+  const key = (device) => nodeSelectionKey({ ...node, selectedGpu: device })
+  assert.equal(nodeSelectionKey(node), node.hash)
+  assert.notEqual(key(gpu), nodeSelectionKey(node))
+  assert.equal(key(gpu), key({ ...gpu }))
+  assert.notEqual(key(gpu), key({ ...gpu, model: 'another model' }))
+  assert.notEqual(key(gpu), key({ ...gpu, device_id: '10de:2203' }))
+  assert.notEqual(key(gpu), key({ ...gpu, pci_host: '02:00.0' }))
+})
+
+test('equal duplicate listings give one selectable tier and one quote', () => {
+  const standard = group('A100', 16, '86250.00')
+  standard.tiers.push({ model: 'A100', computeUnits: 16 })
+  const rates = { ...pricing, instanceGpuStandard: standard }
+  assert.deepEqual(gpuTiersForModel(rates, 'A100'), [
+    { specs: { ...a100, disabled: false }, hourlyCredits: 1380000 },
+  ])
+  assert.equal(quote(a100, 'A100', rates), 1380000)
+})
+
+test('compares hourly totals even when the unit sizes differ', () => {
+  const standard = group('A100', 8, '172500')
+  standard.computeUnit = { vcpus: 2, memoryMib: 12288, diskMib: 122880 }
+  const rates = { ...pricing, instanceGpuStandard: standard }
+  assert.equal(quote(a100, 'A100', rates), 1380000)
+  standard.price.computeUnit.credit = '86250'
   assert.equal(quote(a100, 'A100', rates), undefined)
 })
 
-test('rejects a non-numeric credit rate', () => {
-  const rates = { ...pricing, instanceGpuPremium: group('A100', 16, 'invalid') }
+test('keeps different resource tiers for the same model separate', () => {
+  const standard = group('fixture', 3, '43125')
+  standard.tiers.push({ model: 'fixture', computeUnits: 16 })
+  const rates = { ...pricing, instanceGpuStandard: standard }
+  assert.equal(gpuTiersForModel(rates, 'fixture').length, 2)
+  assert.equal(quote(rtx, 'fixture', rates), 129375)
+  assert.equal(quote(a100, 'fixture', rates), 690000)
+})
+
+test('withholds conflicting rates for the same model and tier', () => {
+  const premium = group('A100', 16, '86250')
+  premium.tiers.push({ model: 'A100', computeUnits: 16 })
+  const rates = {
+    ...pricing,
+    instanceGpuStandard: group('A100', 16, '43125'),
+    instanceGpuPremium: premium,
+  }
+  assert.equal(gpuTiersForModel(rates, 'A100').length, 1)
   assert.equal(quote(a100, 'A100', rates), undefined)
+})
+
+test('a malformed rate cannot be masked by a valid duplicate', () => {
+  for (const rate of ['invalid', ' ', '-1', 'Infinity']) {
+    const invalid = group('A100', 16, rate)
+    const valid = pricing.instanceGpuPremium
+    for (const [standard, premium] of [
+      [invalid, valid],
+      [valid, invalid],
+    ]) {
+      const rates = {
+        ...pricing,
+        instanceGpuStandard: standard,
+        instanceGpuPremium: premium,
+      }
+      assert.equal(quote(a100, 'A100', rates), undefined)
+    }
+    assert.equal(
+      quote(a100, 'A100', { ...pricing, instanceGpuPremium: invalid }),
+      undefined,
+    )
+  }
 })
 
 test('keeps CPU instance and both program rates distinct', () => {

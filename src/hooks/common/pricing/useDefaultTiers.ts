@@ -3,7 +3,8 @@ import { useMemo } from 'react'
 import useFetchPricingAggregate from './useFetchPricingAggregate'
 import { EntityType } from '@/helpers/constants'
 import Err from '@/helpers/errors'
-import { PriceType, PricingAggregate } from '@/domain/cost'
+import type { PricingAggregate } from '@/domain/cost'
+import { gpuTiersForModel } from '@/domain/instanceTier'
 
 export type Tier = ReducedCRNSpecs & {
   disabled?: boolean
@@ -46,42 +47,10 @@ export function useDefaultTiers(
     if (type === EntityType.GpuInstance) {
       if (!gpuModel) return DEFAULT_TIERS[type]
 
-      const tiers: Tier[] = []
-
-      pricingAggregate[PriceType.InstanceGpuStandard].tiers.forEach((tier) => {
-        const { model, computeUnits } = tier
-
-        if (model === gpuModel) {
-          const { computeUnit } =
-            pricingAggregate[PriceType.InstanceGpuStandard]
-
-          tiers.push({
-            cpu: computeUnit.vcpus * computeUnits,
-            ram: computeUnit.memoryMib * computeUnits,
-            storage: computeUnit.diskMib * computeUnits,
-            disabled: false,
-          })
-        }
-      })
-
-      pricingAggregate[PriceType.InstanceGpuPremium].tiers.forEach((tier) => {
-        const { model, computeUnits } = tier
-
-        if (model === gpuModel) {
-          const { computeUnit } = pricingAggregate[PriceType.InstanceGpuPremium]
-
-          tiers.push({
-            cpu: computeUnit.vcpus * computeUnits,
-            ram: computeUnit.memoryMib * computeUnits,
-            storage: computeUnit.diskMib * computeUnits,
-            disabled: false,
-          })
-        }
-      })
-
+      const tiers = gpuTiersForModel(pricingAggregate, gpuModel)
       if (!tiers.length) throw Err.UnsuportedGPUModel(gpuModel)
 
-      return tiers
+      return tiers.map(({ specs }) => specs)
     } else {
       const { computeUnit, tiers } = pricingAggregate[type]
 

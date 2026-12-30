@@ -12,6 +12,13 @@ Ensure you have the following installed on your machine:
 - Git
 - `libudev.h` on Linux
 
+## Test instance pricing and storage
+
+Run `npm test` with Node.js 22.18+ (22.x) or 24+. These tests use Node's
+built-in TypeScript support and need no dependency installation, Font Awesome
+token or network access. Local development on Node.js 20 is unchanged.
+The pull request check runs these tests separately from the app build.
+
 ## Develop locally
 
 First obtain an authentication token to access the proprietary Font Awesome icons and edit `.npmrc` to 
