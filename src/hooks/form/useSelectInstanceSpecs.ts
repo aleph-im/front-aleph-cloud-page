@@ -1,5 +1,6 @@
 import type { PricingAggregate } from '@/domain/cost'
-import { CRNSpecs, ReducedCRNSpecs } from '@/domain/node'
+import { type InstanceTier, updateSpecsStorage } from '@/domain/instanceTier'
+import type { CRNSpecs } from '@/domain/node'
 import { EntityType } from '@/helpers/constants'
 import { convertByteUnits } from '@/helpers/utils'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
@@ -9,28 +10,8 @@ import { useAccountVouchers } from '../common/useAccountVouchers'
 import { AggregatedNodeSpecs } from '../common/useAggregatedNodeSpecs'
 import { useStableValue } from '../common/useStableValue'
 
-export type InstanceSpecsField = ReducedCRNSpecs & {
-  disabled?: boolean
-  disabledReason?: string
-}
-
-export function updateSpecsStorage(
-  specs: InstanceSpecsField,
-  isPersistent = true,
-  type: UseSelectInstanceSpecsProps['type'] = EntityType.Instance,
-): InstanceSpecsField {
-  // GPU disk allowances come from the model's pricing tier.
-  if (type === EntityType.GpuInstance) return specs
-
-  return {
-    ...specs,
-    disabled: false,
-    storage: convertByteUnits(specs.cpu * 2 * (isPersistent ? 10 : 1), {
-      from: 'GiB',
-      to: 'MiB',
-    }),
-  }
-}
+export type InstanceSpecsField = InstanceTier
+export { updateSpecsStorage }
 
 export type UseSelectInstanceSpecsProps = {
   name?: string

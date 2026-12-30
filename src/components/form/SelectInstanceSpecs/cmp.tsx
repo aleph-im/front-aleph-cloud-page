@@ -15,7 +15,7 @@ import { SelectInstanceSpecsProps, SpecsDetail } from './types'
 import { EntityType } from '@/helpers/constants'
 import Price from '@/components/common/Price'
 import Table from '@/components/common/Table'
-import { tierHourlyCredits } from './tierHourlyCredits'
+import { tierHourlyCredits } from '@/domain/instanceTier'
 import InfoTooltipButton from '@/components/common/InfoTooltipButton'
 
 export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
