@@ -7,9 +7,10 @@ import {
   Icon,
   NoisyContainer,
   TableColumn,
+  type TableProps,
   TextGradient,
 } from '@aleph-front/core'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { convertByteUnits } from '@/helpers/utils'
 import { SelectInstanceSpecsProps, SpecsDetail } from './types'
 import { EntityType } from '@/helpers/constants'
@@ -23,10 +24,27 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
     specsCtrl,
     options,
     pricingAggregate,
+    gpuTiers,
     type,
     isPersistent,
     showOpenClawSpotlight = false,
   } = useSelectInstanceSpecs(props)
+
+  // A numeric placeholder sorts first in one direction. Keep unquoted
+  // tiers after the priced rows in both directions, including on refresh.
+  type SortRows = (rows: SpecsDetail[]) => SpecsDetail[]
+  const [sortRows, setSortRows] = useState<SortRows>()
+  const handleSort = useCallback<
+    NonNullable<TableProps<SpecsDetail>['onSort']>
+  >((sort, column) => {
+    const apply: SortRows = (rows) => {
+      if (column?.label !== 'Price') return sort(rows) ?? rows
+      const quoted = rows.filter((row) => row.price !== undefined)
+      const missing = rows.filter((row) => row.price === undefined)
+      return [...(sort(quoted) ?? quoted), ...missing]
+    }
+    setSortRows(() => apply)
+  }, [])
 
   const columns = useMemo(() => {
     const cols = [
@@ -56,7 +74,7 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
         label: 'Price',
         align: 'right',
         sortable: true,
-        sortBy: (row: SpecsDetail) => row.price ?? -1,
+        sortBy: (row: SpecsDetail) => row.price ?? 0,
         render: (row: SpecsDetail) => (
           <span tw="flex items-center justify-end gap-1">
             {row.price === undefined ? (
@@ -140,7 +158,6 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
   // ------------------------------------------
 
   const { cpu } = specsCtrl.field.value || {}
-  const { gpuModel } = props
 
   const data = useMemo(() => {
     return options.map((specs) => {
@@ -165,11 +182,13 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
           specs,
           type,
           isPersistent,
-          gpuModel,
+          gpuTiers,
         ),
       }
     })
-  }, [cpu, options, pricingAggregate, type, isPersistent, gpuModel])
+  }, [cpu, options, pricingAggregate, type, isPersistent, gpuTiers])
+
+  const sortedData = useMemo(() => sortRows?.(data) ?? data, [data, sortRows])
 
   const getRowKey = useCallback((row: SpecsDetail) => row.specs.cpu + '', [])
 
@@ -215,7 +234,8 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
           rowKey={getRowKey}
           rowProps={handleRowProps}
           columns={columns}
-          data={data}
+          data={sortedData}
+          onSort={handleSort}
           clickableRows
         />
         {specsCtrl.fieldState.error && (

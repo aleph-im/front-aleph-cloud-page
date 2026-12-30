@@ -1,6 +1,9 @@
 import type { PricingAggregate } from '@/domain/cost'
-import { type InstanceTier, updateSpecsStorage } from '@/domain/instanceTier'
-import type { CRNSpecs } from '@/domain/node'
+import {
+  type GpuTier,
+  type InstanceTier,
+  updateSpecsStorage,
+} from '@/domain/instanceTier'
 import { EntityType } from '@/helpers/constants'
 import { convertByteUnits } from '@/helpers/utils'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
@@ -20,7 +23,6 @@ export type UseSelectInstanceSpecsProps = {
   type: EntityType.Instance | EntityType.GpuInstance | EntityType.Program
   gpuModel?: string
   isPersistent?: boolean
-  nodeSpecs?: CRNSpecs
   aggregatedSpecs?: AggregatedNodeSpecs
 }
 
@@ -28,9 +30,9 @@ export type UseSelectInstanceSpecsReturn = {
   specsCtrl: UseControllerReturn<any, any>
   options: InstanceSpecsField[]
   pricingAggregate?: PricingAggregate
+  gpuTiers?: GpuTier[]
   type: EntityType.Instance | EntityType.GpuInstance | EntityType.Program
   isPersistent: boolean
-  nodeSpecs?: CRNSpecs
   showOpenClawSpotlight?: boolean
 }
 
@@ -44,7 +46,10 @@ export function useSelectInstanceSpecs({
   aggregatedSpecs,
   ...rest
 }: UseSelectInstanceSpecsProps): UseSelectInstanceSpecsReturn {
-  const { defaultTiers, pricingAggregate } = useDefaultTiers({ type, gpuModel })
+  const { defaultTiers, pricingAggregate, gpuTiers } = useDefaultTiers({
+    type,
+    gpuModel,
+  })
   const { vouchers } = useAccountVouchers()
 
   // Filter tiers based on aggregated specs (union of all available nodes)
@@ -204,6 +209,7 @@ export function useSelectInstanceSpecs({
     specsCtrl,
     options,
     pricingAggregate,
+    gpuTiers,
     type,
     isPersistent,
     ...rest,

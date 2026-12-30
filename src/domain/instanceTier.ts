@@ -21,9 +21,18 @@ export function nodeSelectionKey(node: Pick<CRNSpecs, 'hash' | 'selectedGpu'>) {
     : node.hash
 }
 
-type GpuTier = {
+export type GpuTier = {
   specs: InstanceTier
   hourlyCredits: number | undefined
+}
+
+function hourlyCreditsForUnits(units: number, rate: unknown) {
+  if (typeof rate !== 'number' && (typeof rate !== 'string' || !rate.trim()))
+    return
+  const price = Number(rate)
+  const total = units * price
+  if (price < 0 || units < 0 || !Number.isFinite(total)) return
+  return total
 }
 
 function sameSpecs(a: ReducedCRNSpecs, b: ReducedCRNSpecs) {
@@ -49,10 +58,12 @@ export function gpuTiersForModel(
         storage: computeUnits * computeUnit.diskMib,
         disabled: false,
       }
-      const rate = String(price.computeUnit.credit ?? '').trim()
-      const total = computeUnits * Number(rate)
-      const hourlyCredits =
-        rate && Number.isFinite(total) && total >= 0 ? total : undefined
+      // pyaleph bills at least the GPU tier and at least the requested
+      // vCPUs. A generated tier's RAM already corresponds to computeUnits.
+      const hourlyCredits = hourlyCreditsForUnits(
+        Math.max(computeUnits, specs.cpu),
+        price.computeUnit.credit,
+      )
       const existing = options.find((tier) => sameSpecs(tier.specs, specs))
 
       // Duplicate listings must agree on the total hourly price. Once a
@@ -74,16 +85,12 @@ export function tierHourlyCredits(
   specs: ReducedCRNSpecs,
   type: TierType,
   isPersistent: boolean,
-  gpuModel?: string,
+  gpuTiers?: readonly GpuTier[],
 ): number | undefined {
   if (!pricing) return
 
   if (type === 'gpuInstance') {
-    if (!gpuModel) return
-
-    return gpuTiersForModel(pricing, gpuModel).find((tier) =>
-      sameSpecs(tier.specs, specs),
-    )?.hourlyCredits
+    return gpuTiers?.find((tier) => sameSpecs(tier.specs, specs))?.hourlyCredits
   }
 
   const group =
@@ -92,7 +99,7 @@ export function tierHourlyCredits(
       : isPersistent
         ? pricing.programPersistent
         : pricing.program
-  return specs.cpu * Number(group.price.computeUnit.credit)
+  return hourlyCreditsForUnits(specs.cpu, group.price.computeUnit.credit)
 }
 
 export function updateSpecsStorage(

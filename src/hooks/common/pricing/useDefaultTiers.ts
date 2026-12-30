@@ -4,7 +4,7 @@ import useFetchPricingAggregate from './useFetchPricingAggregate'
 import { EntityType } from '@/helpers/constants'
 import Err from '@/helpers/errors'
 import type { PricingAggregate } from '@/domain/cost'
-import { gpuTiersForModel } from '@/domain/instanceTier'
+import { type GpuTier, gpuTiersForModel } from '@/domain/instanceTier'
 
 export type Tier = ReducedCRNSpecs & {
   disabled?: boolean
@@ -18,6 +18,7 @@ export type UseDefaultTiersProps = {
 export type UseDefaultTiersReturn = {
   defaultTiers: Tier[]
   pricingAggregate?: PricingAggregate
+  gpuTiers?: GpuTier[]
 }
 
 export const DEFAULT_TIERS: {
@@ -38,33 +39,33 @@ export function useDefaultTiers(
   const { loading: loadingPricingAggregate, pricingAggregate } =
     useFetchPricingAggregate()
 
-  const defaultTiers = useMemo(() => {
-    // @todo: Refactor and show a loading spinner state instead
-    if (loadingPricingAggregate) return DEFAULT_TIERS[type]
-    if (!pricingAggregate) return DEFAULT_TIERS[type]
+  return useMemo(() => {
+    if (loadingPricingAggregate || !pricingAggregate) {
+      return { defaultTiers: DEFAULT_TIERS[type] }
+    }
 
-    // Find the tiers for the GPU model whether it is standard or premium GPU
     if (type === EntityType.GpuInstance) {
-      if (!gpuModel) return DEFAULT_TIERS[type]
+      if (!gpuModel) return { defaultTiers: DEFAULT_TIERS[type] }
 
-      const tiers = gpuTiersForModel(pricingAggregate, gpuModel)
-      if (!tiers.length) throw Err.UnsuportedGPUModel(gpuModel)
+      const gpuTiers = gpuTiersForModel(pricingAggregate, gpuModel)
+      if (!gpuTiers.length) throw Err.UnsuportedGPUModel(gpuModel)
 
-      return tiers.map(({ specs }) => specs)
-    } else {
-      const { computeUnit, tiers } = pricingAggregate[type]
+      return {
+        defaultTiers: gpuTiers.map(({ specs }) => specs),
+        pricingAggregate,
+        gpuTiers,
+      }
+    }
 
-      return tiers.map(({ computeUnits }) => ({
+    const { computeUnit, tiers } = pricingAggregate[type]
+    return {
+      defaultTiers: tiers.map(({ computeUnits }) => ({
         cpu: computeUnit.vcpus * computeUnits,
         ram: computeUnit.memoryMib * computeUnits,
         storage: computeUnit.diskMib * computeUnits,
         disabled: false,
-      }))
+      })),
+      pricingAggregate,
     }
   }, [loadingPricingAggregate, pricingAggregate, type, gpuModel])
-
-  return {
-    defaultTiers,
-    pricingAggregate: loadingPricingAggregate ? undefined : pricingAggregate,
-  }
 }

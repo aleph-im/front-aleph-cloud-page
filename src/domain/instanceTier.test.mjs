@@ -25,14 +25,20 @@ const pricing = {
 const rtx = { cpu: 3, ram: 18432, storage: 184320 }
 const a100 = { cpu: 16, ram: 98304, storage: 983040 }
 const quote = (specs, model, rates = pricing) =>
-  tierHourlyCredits(rates, specs, 'gpuInstance', true, model)
+  tierHourlyCredits(
+    rates,
+    specs,
+    'gpuInstance',
+    true,
+    model ? gpuTiersForModel(rates, model) : undefined,
+  )
 
 test('matches standard and premium rates using only the model and tier', () => {
   assert.equal(quote(rtx, 'RTX 4000 ADA'), 129375)
   assert.equal(quote(a100, 'A100'), 1380000)
 })
 
-test('charges per compute unit even when each unit provides two CPUs', () => {
+test('matches the checkout vCPU floor when a GPU unit provides two CPUs', () => {
   const standard = pricing.instanceGpuStandard
   const rates = {
     ...pricing,
@@ -41,12 +47,12 @@ test('charges per compute unit even when each unit provides two CPUs', () => {
       computeUnit: { ...standard.computeUnit, vcpus: 2 },
     },
   }
-  assert.equal(quote({ ...rtx, cpu: 6 }, 'RTX 4000 ADA', rates), 129375)
+  assert.equal(quote({ ...rtx, cpu: 6 }, 'RTX 4000 ADA', rates), 258750)
 })
 
 test('withholds a quote until pricing and a matching model are available', () => {
   assert.equal(
-    tierHourlyCredits(undefined, a100, 'gpuInstance', true, 'A100'),
+    tierHourlyCredits(undefined, a100, 'gpuInstance', true),
     undefined,
   )
   assert.equal(quote(a100, undefined), undefined)
@@ -87,11 +93,11 @@ test('equal duplicate listings give one selectable tier and one quote', () => {
 })
 
 test('compares hourly totals even when the unit sizes differ', () => {
-  const standard = group('A100', 8, '172500')
+  const standard = group('A100', 8, '86250')
   standard.computeUnit = { vcpus: 2, memoryMib: 12288, diskMib: 122880 }
   const rates = { ...pricing, instanceGpuStandard: standard }
   assert.equal(quote(a100, 'A100', rates), 1380000)
-  standard.price.computeUnit.credit = '86250'
+  standard.price.computeUnit.credit = '172500'
   assert.equal(quote(a100, 'A100', rates), undefined)
 })
 
@@ -143,6 +149,49 @@ test('keeps CPU instance and both program rates distinct', () => {
   assert.equal(tierHourlyCredits(pricing, specs, 'instance', true), 28500)
   assert.equal(tierHourlyCredits(pricing, specs, 'program', true), 110000)
   assert.equal(tierHourlyCredits(pricing, specs, 'program', false), 22000)
+})
+
+test('invalid CPU and program prices never appear as free tiers', () => {
+  const specs = { cpu: 2, ram: 4096, storage: 40960 }
+  for (const value of [
+    '',
+    ' ',
+    undefined,
+    null,
+    true,
+    {},
+    '-1',
+    'Infinity',
+    'invalid',
+    '1e308',
+  ]) {
+    const group = rate(value)
+    const rates = { instance: group, program: group, programPersistent: group }
+    assert.equal(tierHourlyCredits(rates, specs, 'instance', true), undefined)
+    assert.equal(tierHourlyCredits(rates, specs, 'program', false), undefined)
+    assert.equal(tierHourlyCredits(rates, specs, 'program', true), undefined)
+  }
+  assert.equal(
+    tierHourlyCredits({ instance: rate('0') }, specs, 'instance', true),
+    0,
+  )
+})
+
+test('accepts explicit numeric zero but rejects invalid GPU rates', () => {
+  for (const val of [0, '0', '0.00']) {
+    const rates = {
+      ...pricing,
+      instanceGpuStandard: group('RTX 4000 ADA', 3, val),
+    }
+    assert.equal(quote(rtx, 'RTX 4000 ADA', rates), 0)
+  }
+  for (const val of [null, false, {}, [], '']) {
+    const rates = {
+      ...pricing,
+      instanceGpuStandard: group('RTX 4000 ADA', 3, val),
+    }
+    assert.equal(quote(rtx, 'RTX 4000 ADA', rates), undefined)
+  }
 })
 
 test('GPU selection keeps the tier disk and availability flags', () => {
