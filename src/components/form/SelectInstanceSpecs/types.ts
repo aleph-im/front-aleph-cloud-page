@@ -22,6 +22,6 @@ export type SpecsDetail = {
   specs: InstanceSpecsField
   storage: string // in GiB
   ram: string // in GiB
-  price: number
+  price: number | undefined
   isActive: boolean
 }
