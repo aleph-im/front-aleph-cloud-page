@@ -1,4 +1,4 @@
-import React, { KeyboardEvent, memo } from 'react'
+import React, { KeyboardEvent, memo, useCallback, useMemo } from 'react'
 /* eslint-disable @next/next/no-img-element */
 import { useSelectInstanceSpecs } from '@/hooks/form/useSelectInstanceSpecs'
 import {
@@ -7,10 +7,8 @@ import {
   Icon,
   NoisyContainer,
   TableColumn,
-  type TableProps,
   TextGradient,
 } from '@aleph-front/core'
-import { useCallback, useMemo, useState } from 'react'
 import { convertByteUnits } from '@/helpers/utils'
 import { SelectInstanceSpecsProps, SpecsDetail } from './types'
 import { EntityType } from '@/helpers/constants'
@@ -18,6 +16,7 @@ import Price from '@/components/common/Price'
 import Table from '@/components/common/Table'
 import { tierHourlyCredits } from '@/domain/instanceTier'
 import InfoTooltipButton from '@/components/common/InfoTooltipButton'
+import { priceSortValue, useTierSort } from './useTierSort'
 
 export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
   const {
@@ -29,22 +28,6 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
     isPersistent,
     showOpenClawSpotlight = false,
   } = useSelectInstanceSpecs(props)
-
-  // A numeric placeholder sorts first in one direction. Keep unquoted
-  // tiers after the priced rows in both directions, including on refresh.
-  type SortRows = (rows: SpecsDetail[]) => SpecsDetail[]
-  const [sortRows, setSortRows] = useState<SortRows>()
-  const handleSort = useCallback<
-    NonNullable<TableProps<SpecsDetail>['onSort']>
-  >((sort, column) => {
-    const apply: SortRows = (rows) => {
-      if (column?.label !== 'Price') return sort(rows) ?? rows
-      const quoted = rows.filter((row) => row.price !== undefined)
-      const missing = rows.filter((row) => row.price === undefined)
-      return [...(sort(quoted) ?? quoted), ...missing]
-    }
-    setSortRows(() => apply)
-  }, [])
 
   const columns = useMemo(() => {
     const cols = [
@@ -74,7 +57,7 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
         label: 'Price',
         align: 'right',
         sortable: true,
-        sortBy: (row: SpecsDetail) => row.price ?? 0,
+        sortBy: priceSortValue,
         render: (row: SpecsDetail) => (
           <span tw="flex items-center justify-end gap-1">
             {row.price === undefined ? (
@@ -188,7 +171,7 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
     })
   }, [cpu, options, pricingAggregate, type, isPersistent, gpuTiers])
 
-  const sortedData = useMemo(() => sortRows?.(data) ?? data, [data, sortRows])
+  const { sortedData, handleSort } = useTierSort(data)
 
   const getRowKey = useCallback((row: SpecsDetail) => row.specs.cpu + '', [])
 

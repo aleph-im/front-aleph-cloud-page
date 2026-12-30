@@ -5,6 +5,7 @@ import {
   gpuTiersForModel,
   nodeSelectionKey,
   tierHourlyCredits,
+  tiersForGroup,
   updateSpecsStorage,
 } from './instanceTier.ts'
 
@@ -58,6 +59,75 @@ test('withholds a quote until pricing and a matching model are available', () =>
   assert.equal(quote(a100, undefined), undefined)
   assert.equal(quote(a100, 'unknown'), undefined)
   assert.equal(quote(a100, 'RTX 4000 ADA'), undefined)
+})
+
+test('a partial GPU catalog keeps known specs without guessing the price', () => {
+  for (const missing of [
+    undefined,
+    null,
+    {},
+    { tiers: {} },
+    { tiers: [null] },
+  ]) {
+    const rates = { ...pricing, instanceGpuPremium: missing }
+    assert.deepEqual(gpuTiersForModel(rates, 'RTX 4000 ADA'), [
+      { specs: { ...rtx, disabled: false }, hourlyCredits: undefined },
+    ])
+    assert.equal(gpuTiersForModel(rates, 'A100'), undefined)
+  }
+  assert.deepEqual(gpuTiersForModel(pricing, 'unknown'), [])
+})
+
+test('missing nested rates never price CPU, program or GPU rows', () => {
+  for (const price of [null, {}, { computeUnit: null }]) {
+    const gpu = { ...pricing.instanceGpuStandard, price }
+    assert.equal(
+      quote(rtx, 'RTX 4000 ADA', { ...pricing, instanceGpuStandard: gpu }),
+      undefined,
+    )
+    for (const group of [undefined, { price }]) {
+      const partial = {
+        instance: group,
+        program: group,
+        programPersistent: group,
+      }
+      assert.equal(tierHourlyCredits(partial, rtx, 'instance', true), undefined)
+      assert.equal(tierHourlyCredits(partial, rtx, 'program', true), undefined)
+      assert.equal(tierHourlyCredits(partial, rtx, 'program', false), undefined)
+    }
+  }
+})
+
+test('skip invalid resources and preserve valid rows without a price', () => {
+  for (const group of [undefined, { tiers: {} }, { tiers: [null] }]) {
+    assert.deepEqual(tiersForGroup(group), [])
+  }
+  const standard = pricing.instanceGpuStandard
+  for (const computeUnit of [
+    null,
+    {},
+    { ...standard.computeUnit, diskMib: -1 },
+  ]) {
+    const bad = { ...standard, computeUnit }
+    assert.deepEqual(tiersForGroup(bad), [])
+    assert.equal(
+      gpuTiersForModel(
+        { ...pricing, instanceGpuStandard: bad },
+        'RTX 4000 ADA',
+      ),
+      undefined,
+    )
+  }
+  const tiers = [
+    null,
+    { computeUnits: 0 },
+    { computeUnits: '3' },
+    { computeUnits: 3 },
+  ]
+  assert.deepEqual(
+    tiersForGroup({ tiers, computeUnit: standard.computeUnit }),
+    [{ ...rtx, disabled: false }],
+  )
 })
 
 test('rejects a stale CPU, RAM or disk value for a known GPU model', () => {

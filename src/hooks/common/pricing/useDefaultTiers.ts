@@ -4,7 +4,11 @@ import useFetchPricingAggregate from './useFetchPricingAggregate'
 import { EntityType } from '@/helpers/constants'
 import Err from '@/helpers/errors'
 import type { PricingAggregate } from '@/domain/cost'
-import { type GpuTier, gpuTiersForModel } from '@/domain/instanceTier'
+import {
+  type GpuTier,
+  gpuTiersForModel,
+  tiersForGroup,
+} from '@/domain/instanceTier'
 
 export type Tier = ReducedCRNSpecs & {
   disabled?: boolean
@@ -48,6 +52,7 @@ export function useDefaultTiers(
       if (!gpuModel) return { defaultTiers: DEFAULT_TIERS[type] }
 
       const gpuTiers = gpuTiersForModel(pricingAggregate, gpuModel)
+      if (!gpuTiers) return { defaultTiers: DEFAULT_TIERS[type] }
       if (!gpuTiers.length) throw Err.UnsuportedGPUModel(gpuModel)
 
       return {
@@ -57,15 +62,8 @@ export function useDefaultTiers(
       }
     }
 
-    const { computeUnit, tiers } = pricingAggregate[type]
-    return {
-      defaultTiers: tiers.map(({ computeUnits }) => ({
-        cpu: computeUnit.vcpus * computeUnits,
-        ram: computeUnit.memoryMib * computeUnits,
-        storage: computeUnit.diskMib * computeUnits,
-        disabled: false,
-      })),
-      pricingAggregate,
-    }
+    const defaultTiers = tiersForGroup(pricingAggregate[type])
+    if (!defaultTiers.length) return { defaultTiers: DEFAULT_TIERS[type] }
+    return { defaultTiers, pricingAggregate }
   }, [loadingPricingAggregate, pricingAggregate, type, gpuModel])
 }

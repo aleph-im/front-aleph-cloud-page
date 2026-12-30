@@ -19,6 +19,12 @@ built-in TypeScript support and need no dependency installation, Font Awesome
 token or network access. Local development on Node.js 20 is unchanged.
 The pull request check runs these tests separately from the app build.
 
+After installing the application dependencies, run `npm run test:selector`
+with the same Node version. This renders the sorting hook with React and
+checks both price directions, missing quotes, zero prices, refreshed data
+and sorting by other columns. It runs separately from the dependency-free
+tests in CI.
+
 ## Develop locally
 
 First obtain an authentication token to access the proprietary Font Awesome icons and edit `.npmrc` to 

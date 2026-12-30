@@ -1,5 +1,5 @@
 import type { EntityType } from '@/helpers/constants'
-import type { PricingAggregate } from './cost'
+import type { PriceTypeObject, PricingAggregate } from './cost'
 import type { CRNSpecs, ReducedCRNSpecs } from './node'
 
 type TierType =
@@ -14,7 +14,9 @@ export type InstanceTier = ReducedCRNSpecs & {
 
 // The same host can appear before GPU selection and for several devices.
 // Keep the device that determines the checkout quote in both cache keys.
-export function nodeSelectionKey(node: Pick<CRNSpecs, 'hash' | 'selectedGpu'>) {
+export function nodeSelectionKey(
+  node: Pick<CRNSpecs, 'hash' | 'selectedGpu'>,
+): string {
   const gpu = node.selectedGpu
   return gpu
     ? JSON.stringify([node.hash, gpu.model, gpu.device_id, gpu.pci_host])
@@ -26,7 +28,10 @@ export type GpuTier = {
   hourlyCredits: number | undefined
 }
 
-function hourlyCreditsForUnits(units: number, rate: unknown) {
+function hourlyCreditsForUnits(
+  units: number,
+  rate: unknown,
+): number | undefined {
   if (typeof rate !== 'number' && (typeof rate !== 'string' || !rate.trim()))
     return
   const price = Number(rate)
@@ -35,34 +40,73 @@ function hourlyCreditsForUnits(units: number, rate: unknown) {
   return total
 }
 
-function sameSpecs(a: ReducedCRNSpecs, b: ReducedCRNSpecs) {
+function sameSpecs(a: ReducedCRNSpecs, b: ReducedCRNSpecs): boolean {
   return a.cpu === b.cpu && a.ram === b.ram && a.storage === b.storage
 }
 
-// The settings compatibility list does not determine the rate. Group the
-// selected model by its actual resources across both pricing groups.
+// Pricing aggregates are external JSON. A missing price can leave a useful
+// resource row, but a missing dimension must never produce NaN in the form.
+function tierSpecs(
+  unit: PriceTypeObject['computeUnit'],
+  units: number,
+): InstanceTier | undefined {
+  if (!unit || !Number.isSafeInteger(units) || units <= 0) return
+  const { vcpus, memoryMib, diskMib } = unit
+  if (
+    ![vcpus, memoryMib, diskMib].every(
+      (n) =>
+        Number.isSafeInteger(n) && n > 0 && Number.isSafeInteger(n * units),
+    )
+  )
+    return
+
+  return {
+    cpu: units * vcpus,
+    ram: units * memoryMib,
+    storage: units * diskMib,
+    disabled: false,
+  }
+}
+
+export function tiersForGroup(group: PriceTypeObject): InstanceTier[] {
+  if (!Array.isArray(group?.tiers)) return []
+  return group.tiers.flatMap(
+    (tier) => tierSpecs(group.computeUnit, tier?.computeUnits) ?? [],
+  )
+}
+
+// Match across both groups. An empty result means an unsupported model,
+// whereas undefined means that the catalog could not answer the question.
 export function gpuTiersForModel(
   pricing: PricingAggregate,
   gpuModel: string,
-): GpuTier[] {
+): GpuTier[] | undefined {
   const options: GpuTier[] = []
   const groups = [pricing.instanceGpuStandard, pricing.instanceGpuPremium]
+  let incomplete = false
 
-  for (const { tiers, computeUnit, price } of groups) {
-    for (const { model, computeUnits } of tiers) {
-      if (model !== gpuModel) continue
-
-      const specs = {
-        cpu: computeUnits * computeUnit.vcpus,
-        ram: computeUnits * computeUnit.memoryMib,
-        storage: computeUnits * computeUnit.diskMib,
-        disabled: false,
+  for (const group of groups) {
+    if (!Array.isArray(group?.tiers)) {
+      incomplete = true
+      continue
+    }
+    for (const tier of group.tiers) {
+      if (typeof tier?.model !== 'string' || !tier.model.trim()) {
+        incomplete = true
+        continue
+      }
+      if (tier.model !== gpuModel) continue
+      const { computeUnits } = tier
+      const specs = tierSpecs(group.computeUnit, computeUnits)
+      if (!specs) {
+        incomplete = true
+        continue
       }
       // pyaleph bills at least the GPU tier and at least the requested
       // vCPUs. A generated tier's RAM already corresponds to computeUnits.
       const hourlyCredits = hourlyCreditsForUnits(
         Math.max(computeUnits, specs.cpu),
-        price.computeUnit.credit,
+        group.price?.computeUnit?.credit,
       )
       const existing = options.find((tier) => sameSpecs(tier.specs, specs))
 
@@ -76,6 +120,11 @@ export function gpuTiersForModel(
     }
   }
 
+  // A missing listing can conceal a conflicting quote for the same shape.
+  if (incomplete) {
+    if (!options.length) return
+    for (const option of options) option.hourlyCredits = undefined
+  }
   return options
 }
 
@@ -99,7 +148,7 @@ export function tierHourlyCredits(
       : isPersistent
         ? pricing.programPersistent
         : pricing.program
-  return hourlyCreditsForUnits(specs.cpu, group.price.computeUnit.credit)
+  return hourlyCreditsForUnits(specs.cpu, group?.price?.computeUnit?.credit)
 }
 
 export function updateSpecsStorage(
