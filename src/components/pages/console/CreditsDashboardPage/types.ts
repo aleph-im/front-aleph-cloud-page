@@ -12,6 +12,8 @@ export type UseCreditsDashboardPageReturn = {
   costsSummary?: CostsSummary
   costsResources: CostsResource[]
   costsLoading: boolean
+  costsError?: Error
+  retryCosts: () => void
 
   // Payment history (purchases)
   purchaseHistory: CreditPaymentHistoryItem[]
