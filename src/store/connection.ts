@@ -109,7 +109,7 @@ export function getConnectionReducer(): ConnectionReducer {
         const { blockchain: currentBlockchain } = state
         const { blockchain } = action.payload
 
-        // Use ?? instead of || to properly handle 0 balance
+        // Zero is a valid token or credit balance. Only fall back for missing values.
         let newBalance =
           (action as ConnectionUpdateAction).payload.balance ?? state.balance
         let newCreditBalance =
