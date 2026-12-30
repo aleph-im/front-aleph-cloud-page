@@ -31,6 +31,8 @@ export const StakingPage = (props: UseStakingPageProps) => {
     isStakeableOnlyDisabled,
     nodesIssues,
     loadItemsDisabled,
+    showInactive,
+    handleShowInactiveChange,
     handleLoadItems,
     handleSortItems,
     handleTabChange,
@@ -108,6 +110,12 @@ export const StakingPage = (props: UseStakingPageProps) => {
                   onChange={handleChangeStakeableOnly}
                   size="xs"
                   disabled={isStakeableOnlyDisabled}
+                />
+                <Checkbox
+                  label="Show inactive nodes"
+                  checked={showInactive}
+                  onChange={handleShowInactiveChange}
+                  size="xs"
                 />
               </div>
               <TextInput
