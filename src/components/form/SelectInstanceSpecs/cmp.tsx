@@ -50,7 +50,7 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
         label: 'RAM',
         align: 'right',
         sortable: true,
-        sortBy: (row: SpecsDetail) => row.ram,
+        sortBy: (row: SpecsDetail) => row.specs.ram,
         render: (row: SpecsDetail) => row.ram,
       },
       {
@@ -121,7 +121,7 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
         label: 'HDD',
         align: 'right',
         sortable: true,
-        sortBy: (row: SpecsDetail) => row.storage,
+        sortBy: (row: SpecsDetail) => row.specs.storage,
         render: (row: SpecsDetail) => {
           return <span>{row.storage}</span>
         },
