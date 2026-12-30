@@ -24,6 +24,7 @@ import tw from 'twin.macro'
 export default function CreditsDashboard() {
   const {
     runRate,
+    runRateLabel,
     creditsDashboardOpen,
     setCreditsDashboardOpen,
     isConnected,
@@ -87,7 +88,7 @@ export default function CreditsDashboard() {
                     <p className="tp-info text-base2">ESTIMATED RUN TIME</p>
                     {costsLoading ? (
                       <Skeleton width="4rem" height="1.5rem" />
-                    ) : runRate ? (
+                    ) : runRate && !runRateLabel ? (
                       <div tw="flex items-end gap-1.5">
                         {runRate.years > 0 && (
                           <div tw="flex items-end gap-0.5">
@@ -119,7 +120,7 @@ export default function CreditsDashboard() {
                         </div>
                       </div>
                     ) : (
-                      <p className="text-main0 tp-h7">∞</p>
+                      <p className="text-main0 tp-h7">{runRateLabel}</p>
                     )}
                   </div>
                 </div>

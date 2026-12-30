@@ -1,4 +1,5 @@
-import React, { memo, useMemo, useState } from 'react'
+import { creditRunTime } from '@/domain/creditRunTime'
+import React, { memo, useState } from 'react'
 import 'twin.macro'
 import { useTheme } from 'styled-components'
 import { NoisyContainer, Icon, ColorDot, TextGradient } from '@aleph-front/core'
@@ -36,34 +37,11 @@ const CreditStatsHeader = ({
   const totalSpent = costsSummary?.total_consumed_credits
   const disabledColor = theme.color.disabled2
 
-  // total_cost_credit is in credits per second
-  const expenseRates = useMemo(() => {
-    if (!costsSummary) return null
-    const perSecond = parseFloat(costsSummary.total_cost_credit)
-    return {
-      hourly: perSecond * 3600,
-      daily: perSecond * 3600 * 24,
-      monthly: perSecond * 3600 * 24 * 30,
-      yearly: perSecond * 3600 * 24 * 365,
-    }
-  }, [costsSummary])
-
-  // Calculate how long the balance will last at current rate
-  const runRate = useMemo(() => {
-    if (!expenseRates || !accountCreditBalance || accountCreditBalance <= 0)
-      return null
-    if (expenseRates.hourly <= 0) return null
-
-    const totalHours = accountCreditBalance / expenseRates.hourly
-    const years = Math.floor(totalHours / (24 * 365))
-    const months = Math.floor((totalHours % (24 * 365)) / (24 * 30))
-    const days = Math.floor((totalHours % (24 * 30)) / 24)
-    const hours = Math.floor(totalHours % 24)
-
-    return { totalHours, years, months, days, hours }
-  }, [expenseRates, accountCreditBalance])
-
-  const isLowBalance = runRate && runRate.totalHours < 72
+  const { expenseRates, runRate, label } = creditRunTime(
+    accountCreditBalance,
+    costsSummary?.total_cost_credit,
+  )
+  const isLowBalance = !costsLoading && runRate && runRate.totalHours < 72
 
   const {
     serviceTypePieData,
@@ -151,7 +129,7 @@ const CreditStatsHeader = ({
               </div>
             ) : (
               <p className="text-base2 tp-body1" tw="mt-1">
-                No active services
+                Expense rates unavailable
               </p>
             )}
           </NoisyContainer>
@@ -163,14 +141,21 @@ const CreditStatsHeader = ({
         <BorderBox $color="error" tw="mt-4 relative" className="tp-body1">
           <span tw="flex items-center gap-2">
             <Icon name="exclamation-triangle" />
-            Your balance will run out in less than 72 hours at the current rate.
+            {runRate?.totalHours === 0
+              ? 'You have no credits left.'
+              : 'Your balance will run out in less than 72 hours at the current rate.'}{' '}
             Please top up your credits to avoid service interruptions.
           </span>
         </BorderBox>
       )}
 
       {/* Run rate duration */}
-      {runRate && !costsLoading && (
+      {isConnected && !costsLoading && label && (
+        <p className="text-base2 tp-body1" tw="mt-4">
+          Estimated run time: {label}
+        </p>
+      )}
+      {runRate && !label && !costsLoading && (
         <div tw="mt-4">
           <NoisyContainer tw="w-full">
             <div tw="flex items-center gap-3 flex-wrap">
