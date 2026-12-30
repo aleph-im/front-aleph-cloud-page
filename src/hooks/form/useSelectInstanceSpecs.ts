@@ -1,3 +1,4 @@
+import type { PricingAggregate } from '@/domain/cost'
 import { CRNSpecs, ReducedCRNSpecs } from '@/domain/node'
 import { EntityType } from '@/helpers/constants'
 import { convertByteUnits } from '@/helpers/utils'
@@ -16,7 +17,11 @@ export type InstanceSpecsField = ReducedCRNSpecs & {
 export function updateSpecsStorage(
   specs: InstanceSpecsField,
   isPersistent = true,
+  type: UseSelectInstanceSpecsProps['type'] = EntityType.Instance,
 ): InstanceSpecsField {
+  // GPU disk allowances come from the model's pricing tier.
+  if (type === EntityType.GpuInstance) return specs
+
   return {
     ...specs,
     disabled: false,
@@ -41,6 +46,7 @@ export type UseSelectInstanceSpecsProps = {
 export type UseSelectInstanceSpecsReturn = {
   specsCtrl: UseControllerReturn<any, any>
   options: InstanceSpecsField[]
+  pricingAggregate?: PricingAggregate
   type: EntityType.Instance | EntityType.GpuInstance | EntityType.Program
   isPersistent: boolean
   nodeSpecs?: CRNSpecs
@@ -57,7 +63,7 @@ export function useSelectInstanceSpecs({
   aggregatedSpecs,
   ...rest
 }: UseSelectInstanceSpecsProps): UseSelectInstanceSpecsReturn {
-  const { defaultTiers } = useDefaultTiers({ type, gpuModel })
+  const { defaultTiers, pricingAggregate } = useDefaultTiers({ type, gpuModel })
   const { vouchers } = useAccountVouchers()
 
   // Filter tiers based on aggregated specs (union of all available nodes)
@@ -195,15 +201,15 @@ export function useSelectInstanceSpecs({
       const firstAvailableTier = options[0]
       if (firstAvailableTier) {
         hasAutoSelectedRef.current = true
-        onChange(updateSpecsStorage(firstAvailableTier, isPersistent))
+        onChange(updateSpecsStorage(firstAvailableTier, isPersistent, type))
       }
     }
-  }, [options, optionsKey, isPersistent, value, onChange])
+  }, [options, optionsKey, isPersistent, type, value, onChange])
 
   useEffect(() => {
     if (!value) return
 
-    let updatedSpecs = updateSpecsStorage(value, isPersistent)
+    let updatedSpecs = updateSpecsStorage(value, isPersistent, type)
     if (updatedSpecs.storage === value.storage) return
 
     if (updatedSpecs.disabled) {
@@ -211,11 +217,12 @@ export function useSelectInstanceSpecs({
     }
 
     onChange(updatedSpecs)
-  }, [isPersistent, value, onChange, options])
+  }, [isPersistent, type, value, onChange, options])
 
   return {
     specsCtrl,
     options,
+    pricingAggregate,
     type,
     isPersistent,
     ...rest,
