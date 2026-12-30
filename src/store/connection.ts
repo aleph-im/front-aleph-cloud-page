@@ -113,7 +113,7 @@ export function getConnectionReducer(): ConnectionReducer {
         let newBalance =
           (action as ConnectionUpdateAction).payload.balance ?? state.balance
         let newCreditBalance =
-          (action as ConnectionUpdateAction).payload.creditBalance ||
+          (action as ConnectionUpdateAction).payload.creditBalance ??
           state.creditBalance
 
         // Reset balance when switching blockchains
