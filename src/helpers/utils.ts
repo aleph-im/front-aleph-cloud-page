@@ -11,6 +11,7 @@ import {
 import { MachineVolume } from '@aleph-sdk/message'
 import { EntityType, PaymentMethod } from './constants'
 import { apiServer } from './server'
+import { readAccountBalance } from '@/domain/accountBalance'
 import { SSHKey } from '../domain/ssh'
 import { Instance } from '../domain/instance'
 import { Volume } from '@/domain/volume'
@@ -55,27 +56,16 @@ export const ellipseAddress = (address: string) => {
   return ellipseText(address, 6, 4)
 }
 
-/**
- * Get the Aleph balance for a given blockchain address
- *
- * @param address An blockchain address
- * returns The Aleph Tokens and Credit balance of the address
- */
-export const getAddressBalance = async (address: string) => {
+export const getAddressBalance = async (
+  address: string,
+  streamBalance?: number,
+) => {
   try {
     const query = await fetch(
       `${apiServer}/api/v0/addresses/${address}/balance`,
     )
 
-    // @note: 404 means the balance is 0, don't throw error in that case
-    if (query.status === 404) return { balance: 0, creditBalance: 0 }
-
-    const { balance, credit_balance } = await query.json()
-
-    return {
-      balance: balance as number,
-      creditBalance: credit_balance as number,
-    }
+    return await readAccountBalance(query, streamBalance)
   } catch (error) {
     throw Err.RequestFailed(error)
   }
@@ -85,7 +75,7 @@ export async function getAccountBalance(
   account: Account,
   paymentMethod: PaymentMethod,
 ) {
-  let balance = 0
+  let streamBalance: number | undefined
 
   if (paymentMethod === PaymentMethod.Stream && isAccountSupported(account)) {
     try {
@@ -94,19 +84,13 @@ export async function getAccountBalance(
         account as EVMAccount,
       )
       const superfluidBalance = await superfluidAccount.getALEPHBalance()
-      balance = superfluidBalance.toNumber()
+      streamBalance = superfluidBalance.toNumber()
     } catch (e) {
       console.error(e)
-      balance = 0
     }
   }
 
-  const addressBalance = await getAddressBalance(account.address)
-
-  return {
-    balance: balance || addressBalance.balance,
-    creditBalance: addressBalance.creditBalance || 0,
-  }
+  return getAddressBalance(account.address, streamBalance)
 }
 
 export function round(num: number, decimals = 2) {
