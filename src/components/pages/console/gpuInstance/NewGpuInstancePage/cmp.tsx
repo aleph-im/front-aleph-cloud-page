@@ -1,3 +1,4 @@
+import GpuQuoteComparison from './GpuQuoteComparison'
 import React from 'react'
 import { useMemo, useRef } from 'react'
 import Head from 'next/head'
@@ -336,6 +337,16 @@ export default function NewGpuInstancePage({ mainRef }: PageProps) {
             </div>
           </CenteredContainer>
         </section>
+
+        {node?.selectedGpu && values.specs && (
+          <CenteredContainer>
+            <GpuQuoteComparison
+              hourlyCredits={
+                cost.loading || cost.error ? undefined : cost.cost.cost
+              }
+            />
+          </CenteredContainer>
+        )}
 
         <CheckoutSummary
           control={control}
