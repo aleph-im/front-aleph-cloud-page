@@ -401,7 +401,7 @@ export default function NewInstancePage({ mainRef }: PageProps) {
               variant="primary"
               size="md"
               onClick={handleSelectNode}
-              disabled={!selectedNode}
+              disabled={!selectedNode || reservation.status === 'checking'}
               tw="ml-auto!"
             >
               Continue

@@ -1,4 +1,5 @@
 import { Buffer } from 'buffer'
+import { requestReservation, ReserveCRNResourcesResult } from './crnReservation'
 import { EntityMessageStatus } from '@/helpers/messageStatus'
 import { EnvVarField } from '@/hooks/form/useAddEnvVars'
 import {
@@ -207,10 +208,7 @@ export type StreamPaymentDetails = {
   streams: StreamPaymentDetail[]
 }
 
-export type ReserveCRNResourcesResult = {
-  reserved: boolean
-  error?: string
-}
+export type { ReserveCRNResourcesResult } from './crnReservation'
 
 export abstract class ExecutableManager<T extends Executable> {
   protected static cachedPubKeyToken?: AuthPubKeyToken
@@ -547,7 +545,7 @@ export abstract class ExecutableManager<T extends Executable> {
           instanceConfig,
         )
 
-      const req = await fetch(url.toString(), {
+      return requestReservation(url.toString(), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -557,23 +555,6 @@ export abstract class ExecutableManager<T extends Executable> {
         body: message.item_content,
         mode: 'cors',
       })
-
-      const resp = await req.json()
-
-      // resp on success: { status: 'reserved', expires: '<iso timestamp>' }
-      if (resp.status === 'reserved') return { reserved: true }
-
-      // The endpoint's error shape isn't documented, so surface any message it
-      // provides regardless of key, falling back to a generic one.
-      const error =
-        resp.error ||
-        resp.detail ||
-        (resp.errors && typeof resp.errors === 'object'
-          ? String(Object.values(resp.errors)[0] ?? '')
-          : '') ||
-        'CRN cannot fit the selected resources'
-
-      return { reserved: false, error }
     } catch (e) {
       return { reserved: false, error: (e as Error).message }
     }

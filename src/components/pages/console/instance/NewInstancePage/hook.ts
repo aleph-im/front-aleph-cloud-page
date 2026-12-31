@@ -90,7 +90,7 @@ export type CRNReservationState = {
   nodeHash?: string
   /** Specs signature the reservation was made for; invalidated when it changes. */
   specsKey?: string
-  /** Set when no compatible CRN could fit the selected resources. */
+  /** Set when capacity is unavailable or the reservation check fails. */
   error?: string
   /** Set when a manually selected CRN was at capacity and got switched. */
   warning?: string
@@ -360,17 +360,29 @@ export function useNewInstancePage(): UseNewInstancePageReturn {
           return undefined
         }
 
+        if (isStale()) return undefined
+
         const candidates = [
           preferredNode,
           ...compatibleNodes.filter((n) => n.hash !== preferredNode.hash),
         ]
 
         for (const candidate of candidates) {
-          const { reserved } = await manager.reserveResourcesForNode(
+          const result = await manager.reserveResourcesForNode(
             buildAddInstance(candidate),
           )
           if (isStale()) return undefined
-          if (!reserved) continue
+          if (!result.reserved) {
+            if (result.insufficientCapacity) continue
+            // Only a capacity refusal should trigger a fallback.
+            setReservation({
+              status: 'failed',
+              nodeHash: candidate.hash,
+              specsKey,
+              error: `${result.error} Retry or choose another node.`,
+            })
+            return undefined
+          }
 
           const switched = candidate.hash !== preferredNode.hash
           if (switched) {
@@ -394,6 +406,17 @@ export function useNewInstancePage(): UseNewInstancePageReturn {
             nodeHash: preferredNode.hash,
             specsKey,
             error: 'No compatible CRN has enough free resources right now.',
+          })
+        return undefined
+      } catch {
+        // Building a reservation request can fail before the HTTP call.
+        if (!isStale())
+          setReservation({
+            status: 'failed',
+            nodeHash: preferredNode.hash,
+            specsKey,
+            error:
+              'Could not check capacity. Review your configuration and retry.',
           })
         return undefined
       } finally {
@@ -516,9 +539,8 @@ export function useNewInstancePage(): UseNewInstancePageReturn {
   // Handlers
 
   const handleSelectNode = useCallback(async () => {
+    if (!selectedNode || reservingRef.current) return
     setSelectedModal(undefined)
-
-    if (!selectedNode) return
 
     setManuallySelectedNode(selectedNode)
 
