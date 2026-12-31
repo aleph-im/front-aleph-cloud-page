@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react'
-import usePrevious from './usePrevious'
+import { useStableValue } from './useStableValue'
 import { InstanceCostProps } from '@/domain/instance'
 import { ProgramCostProps } from '@/domain/program'
 import { VolumeCostProps } from '@/domain/volume'
@@ -63,10 +63,6 @@ export function useEntityCost(props: UseEntityCostProps): UseEntityCostReturn {
     [],
   )
 
-  const [cost, setCost] = useState<CostSummary>(emptyCost)
-  const [loading, setLoading] = useState<boolean>(false)
-  const [error, setError] = useState<string | null>(null)
-
   const volumeManager = useVolumeManager()
   const instanceManager = useInstanceManager()
   const gpuInstanceManager = useGpuInstanceManager()
@@ -89,59 +85,54 @@ export function useEntityCost(props: UseEntityCostProps): UseEntityCostReturn {
   // Debounce the string representation with a 1000ms (1 second) delay
   const debouncedPropsString = useDebounceState(propsString, 1000)
 
-  // Store previous debounced string to detect changes
-  const prevDebouncedPropsString = usePrevious(debouncedPropsString)
+  // Keep File instances intact and avoid refetching on equivalent renders.
+  const stableProps = useStableValue(props, propsString)
 
-  // Track if we're waiting for debounce or actively fetching
-  const isDebouncing = useMemo(
-    () => propsString !== debouncedPropsString,
-    [debouncedPropsString, propsString],
-  )
-
-  // Return the original props only when the debounced string changes
-  const debouncedProps = useMemo(() => {
-    // Check if the debounced string has changed
-    if (
-      debouncedPropsString !== prevDebouncedPropsString &&
-      debouncedPropsString
-    ) {
-      return { ...props } // Return the original props (with File instances intact)
+  // A new selection invalidates the previous quote immediately, even during
+  // debounce. The function identity also distinguishes A -> B -> A requests.
+  const request = useMemo(() => {
+    if (propsString !== debouncedPropsString) return
+    const { entityType, props } = stableProps
+    switch (entityType) {
+      case EntityType.Volume:
+        return () => volumeManager?.getCost(props)
+      case EntityType.Instance:
+        return () => instanceManager?.getCost(props)
+      case EntityType.GpuInstance:
+        return () => gpuInstanceManager?.getCost(props)
+      case EntityType.Program:
+        return () => programManager?.getCost(props)
+      case EntityType.Website:
+        return () => websiteManager?.getCost(props)
     }
-  }, [debouncedPropsString, prevDebouncedPropsString, props])
+  }, [
+    stableProps,
+    propsString,
+    debouncedPropsString,
+    volumeManager,
+    instanceManager,
+    gpuInstanceManager,
+    programManager,
+    websiteManager,
+  ])
 
-  // Only make the API call when the debounced props change
+  type QuoteRequest = NonNullable<typeof request>
+  const [quote, setQuote] = useState<{
+    request: QuoteRequest
+    cost: CostSummary
+    error: string | null
+  }>()
+
   useEffect(() => {
-    async function load() {
-      // Skip if debouncedProps is undefined (no change detected)
-      if (!debouncedProps) return
+    if (!request) return
+    let active = true
 
+    async function load(request: QuoteRequest) {
       try {
-        setLoading(true)
-        setError(null)
-        let result: CostSummary = emptyCost
-        const { entityType, props } = debouncedProps
-
-        switch (entityType) {
-          case EntityType.Volume:
-            if (volumeManager) result = await volumeManager.getCost(props)
-            break
-          case EntityType.Instance:
-            if (instanceManager) result = await instanceManager.getCost(props)
-            break
-          case EntityType.GpuInstance:
-            if (gpuInstanceManager)
-              result = await gpuInstanceManager.getCost(props)
-            break
-          case EntityType.Program:
-            if (programManager) result = await programManager.getCost(props)
-            break
-          case EntityType.Website:
-            if (websiteManager) result = await websiteManager.getCost(props)
-            break
-        }
-
-        setCost(result)
+        const cost = (await request()) ?? emptyCost
+        if (active) setQuote({ request, cost, error: null })
       } catch (e) {
+        if (!active) return
         console.error('Error fetching entity cost:', e)
 
         // Extract user-friendly error message from ZodError or other errors
@@ -159,24 +150,18 @@ export function useEntityCost(props: UseEntityCostProps): UseEntityCostReturn {
           errorMessage = e
         }
 
-        setError(errorMessage)
-      } finally {
-        setLoading(false)
+        setQuote({ request, cost: emptyCost, error: errorMessage })
       }
     }
 
-    load()
-  }, [
-    debouncedProps,
-    emptyCost,
-    volumeManager,
-    instanceManager,
-    gpuInstanceManager,
-    programManager,
-    websiteManager,
-  ])
+    load(request)
+    return () => {
+      active = false
+    }
+  }, [request, emptyCost])
 
-  const isLoading = loading || isDebouncing
+  if (!quote || quote.request !== request)
+    return { cost: emptyCost, loading: true, error: null }
 
-  return { cost, loading: isLoading, error }
+  return { cost: quote.cost, loading: false, error: quote.error }
 }
