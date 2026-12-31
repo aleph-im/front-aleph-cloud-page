@@ -100,7 +100,9 @@ export function usePaymentTracking({
           onPaymentUpdatedRef.current?.(payment)
 
           if (payment.status === PaymentStatus.Completed) {
-            refreshBalance()
+            void refreshBalance().catch((error) => {
+              console.error('Error refreshing balance after payment:', error)
+            })
             onPaymentCompletedRef.current?.(payment)
           }
         }
