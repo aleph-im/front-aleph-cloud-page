@@ -1,3 +1,5 @@
+import GpuQuickstart from './GpuQuickstart'
+import { canShowGpuQuickstart } from '@/domain/gpuQuickstart'
 import Head from 'next/head'
 import { useManageGpuInstance } from './hook'
 import ManageEntityHeader from '@/components/common/entityData/ManageEntityHeader'
@@ -162,6 +164,10 @@ export default function ManageGpuInstance() {
             executableStatus={status}
             sshForwardedPort={sshForwardedPort}
           />,
+          canShowGpuQuickstart(
+            calculatedStatus,
+            gpuInstance?.requirements?.gpu?.[0]?.vendor,
+          ) && <GpuQuickstart key="gpuInstance-quickstart" />,
           <EntityProxyUrl
             key="gpuInstance-proxy-url"
             instanceHash={gpuInstance?.id}
