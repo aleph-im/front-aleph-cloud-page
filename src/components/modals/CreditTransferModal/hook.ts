@@ -14,10 +14,10 @@ import {
 } from '@/hooks/form/useCheckoutNotification'
 import { useCreditTransfer } from '@/hooks/common/useCreditTransfer'
 import { useConnection } from '@/hooks/common/useConnection'
-import { CREDITS_PER_USD } from '@/domain/credit'
+import { CREDITS_PER_USD, maxTransferDollars } from '@/domain/creditAmount'
 import {
   CreditTransferFormData,
-  creditTransferSchema,
+  creditTransferSchemaForBalance,
 } from '@/helpers/schemas/credit'
 import {
   UseCreditTransferModalReturn,
@@ -53,8 +53,8 @@ export function useCreditTransferModalForm(): UseCreditTransferModalFormReturn {
   const { handleClose } = useCreditTransferModal()
   const { next, stop } = useCheckoutNotification({})
 
-  const balanceDollars = useMemo(
-    () => (creditBalance ? creditBalance / CREDITS_PER_USD : 0),
+  const resolver = useMemo(
+    () => zodResolver(creditTransferSchemaForBalance(creditBalance)),
     [creditBalance],
   )
 
@@ -97,7 +97,7 @@ export function useCreditTransferModalForm(): UseCreditTransferModalFormReturn {
     defaultValues,
     onSubmit,
     onSuccess: async () => undefined,
-    resolver: zodResolver(creditTransferSchema),
+    resolver,
   })
 
   const fieldArray = useFieldArray({
@@ -107,22 +107,17 @@ export function useCreditTransferModalForm(): UseCreditTransferModalFormReturn {
 
   const handleFillMax = useCallback(
     (index: number) => {
-      const currentRecipients = getValues('recipients')
-      const othersTotal = currentRecipients.reduce(
-        (sum, r, i) => (i === index ? sum : sum + (Number(r.amount) || 0)),
-        0,
+      const maxForThis = maxTransferDollars(
+        creditBalance,
+        getValues('recipients'),
+        index,
       )
-      // Floor to 6 decimals to ensure integer credits after * CREDITS_PER_USD
-      const maxForThis =
-        Math.floor(
-          Math.max(0, balanceDollars - othersTotal) * CREDITS_PER_USD,
-        ) / CREDITS_PER_USD
 
       setValue(`recipients.${index}.amount`, maxForThis, {
         shouldValidate: true,
       })
     },
-    [balanceDollars, getValues, setValue],
+    [creditBalance, getValues, setValue],
   )
 
   return {
@@ -131,7 +126,7 @@ export function useCreditTransferModalForm(): UseCreditTransferModalFormReturn {
     errors,
     isSubmitLoading,
     fieldArray,
-    balanceDollars,
+    creditBalance,
     handleFillMax,
   }
 }

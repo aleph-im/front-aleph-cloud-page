@@ -4,7 +4,6 @@ import { Button, Icon, Modal, TextGradient, TextInput } from '@aleph-front/core'
 import { useController } from 'react-hook-form'
 import { useCreditTransferModal, useCreditTransferModalForm } from './hook'
 import { formatCredits } from '@/helpers/utils'
-import { CREDITS_PER_USD } from '@/domain/credit'
 import SpinnerOverlay from '@/components/common/SpinnerOverlay'
 import { Form } from '@/components/form/Form'
 
@@ -16,7 +15,7 @@ const CreditTransferModal = () => {
     errors,
     isSubmitLoading,
     fieldArray,
-    balanceDollars,
+    creditBalance,
     handleFillMax,
   } = useCreditTransferModalForm()
 
@@ -38,7 +37,10 @@ const CreditTransferModal = () => {
             Aleph network.
           </p>
           <p className="tp-body3 text-base2" tw="mt-2">
-            Available: {formatCredits(balanceDollars * CREDITS_PER_USD)}
+            Available:{' '}
+            {creditBalance !== undefined && Number.isSafeInteger(creditBalance)
+              ? formatCredits(creditBalance)
+              : 'Unavailable'}
           </p>
         </div>
       }
