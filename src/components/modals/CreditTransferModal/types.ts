@@ -14,6 +14,6 @@ export type UseCreditTransferModalFormReturn = {
   errors: UseFormReturn<CreditTransferFormData, string>['formState']['errors']
   isSubmitLoading: boolean
   fieldArray: UseFieldArrayReturn<CreditTransferFormData, 'recipients'>
-  balanceDollars: number
+  creditBalance?: number
   handleFillMax: (index: number) => void
 }

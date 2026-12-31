@@ -29,7 +29,7 @@ export const TOKEN_DECIMALS: Record<TokenId, number> = {
 }
 
 // Credit system constants
-export const CREDITS_PER_USD = 1_000_000
+export { CREDITS_PER_USD } from './creditAmount'
 export const MIN_CREDITS_TOPUP = 1_000_000 // Minimum $1 worth of credits
 
 /**

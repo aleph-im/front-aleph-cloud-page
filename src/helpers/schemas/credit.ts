@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { firstExcessRecipient, transferCredits } from '@/domain/creditAmount'
 
 export const paymentCurrencySchema = z.enum(['ALEPH', 'USDC', 'CARD'], {
   error: 'Please select a valid payment method',
@@ -61,18 +62,12 @@ export const creditTransferRecipientSchema = z.object({
     .string()
     .min(1, 'Address is required')
     .regex(/^0x[a-fA-F0-9]{40}$/, 'Invalid Ethereum address'),
-  amount: z.preprocess(
-    (value) =>
-      value === '' || value === undefined ? undefined : Number(value),
-    z
-      .number({
-        error: (issue) =>
-          issue.input === undefined
-            ? 'Amount is required'
-            : 'Amount must be a number',
-      })
-      .positive('Amount must be greater than $0'),
-  ),
+  amount: z
+    .union([z.string(), z.number()])
+    .refine((value) => transferCredits(value) !== undefined, {
+      message: 'Enter at least $0.000001 with up to six decimal places',
+    })
+    .transform(Number),
   expiration: z.string().optional(),
 })
 
@@ -95,6 +90,28 @@ export const creditTransferSchema = z
       path: ['recipients'],
     },
   )
+
+export function creditTransferSchemaForBalance(balance?: number) {
+  return creditTransferSchema.superRefine(({ recipients }, ctx) => {
+    if (balance === undefined || !Number.isSafeInteger(balance)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['recipients', 0, 'amount'],
+        message: 'Credit balance unavailable. Refresh before transferring.',
+      })
+      return
+    }
+
+    const index = firstExcessRecipient(balance, recipients)
+    if (index !== -1) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['recipients', index, 'amount'],
+        message: 'Total exceeds available credits',
+      })
+    }
+  })
+}
 
 export type CreditTransferFormData = z.infer<typeof creditTransferSchema>
 export type CreditTransferRecipient = z.infer<
