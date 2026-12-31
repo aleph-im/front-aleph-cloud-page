@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAppState } from '@/contexts/appState'
 import { useAccountEntities } from '@/hooks/common/useAccountEntities'
 import { CostsResource } from '@/hooks/common/useServiceCosts'
-import { CreditHistoryEntry } from '@/hooks/common/useCreditHistory'
+import { loadCreditActivity, type ActivityPage } from '@/domain/creditActivity'
 import { getApiServer } from '@/helpers/server'
 import { formatCredits } from '@/helpers/utils'
 import { DailyChartData } from './types'
@@ -22,6 +22,9 @@ export type UseCreditChartsReturn = {
   expenseSharePieData: PieChartEntry[]
   dailyChartData: DailyChartData[]
   chartLoading: boolean
+  waitingForBalance: boolean
+  chartError: boolean
+  retryChart: () => void
 }
 
 export function useCreditCharts(
@@ -32,8 +35,15 @@ export function useCreditCharts(
   const { instances, gpuInstances, confidentials, volumes, websites } =
     useAccountEntities()
 
-  const [dailyChartData, setDailyChartData] = useState<DailyChartData[]>([])
-  const [chartLoading, setChartLoading] = useState(false)
+  const address = account?.address
+  const [revision, setRevision] = useState(0)
+  const [activity, setActivity] = useState<{
+    address: string
+    balance: number
+    revision: number
+    points: DailyChartData[]
+    error: boolean
+  }>()
 
   // Build a map from item_hash to entity type
   const entityTypeMap = useMemo(() => {
@@ -91,121 +101,60 @@ export function useCreditCharts(
       })
   }, [costsResources, entityTypeMap])
 
-  // 30-day line chart: fetch and aggregate credit history
-  const fetchDailyData = useCallback(async () => {
-    if (!account?.address) return
-
-    setChartLoading(true)
-    try {
-      const apiServer = getApiServer()
-      const thirtyDaysAgo = new Date()
-      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
-
-      const allEntries: CreditHistoryEntry[] = []
-      let page = 1
-      let hasMore = true
-
-      while (hasMore) {
-        const params = new URLSearchParams({
-          pagination: '200',
-          page: String(page),
-        })
-
-        const response = await fetch(
-          `${apiServer}/api/v0/addresses/${account.address}/credit_history?${params}`,
-        )
-
-        if (!response.ok) break
-
-        const data = await response.json()
-        const entries: CreditHistoryEntry[] = data.credit_history || []
-
-        if (entries.length === 0) {
-          hasMore = false
-          break
-        }
-
-        // Check if we've gone past 30 days
-        const oldestEntry = entries[entries.length - 1]
-        const oldestDate = new Date(oldestEntry.message_timestamp)
-
-        allEntries.push(
-          ...entries.filter(
-            (e) => new Date(e.message_timestamp) >= thirtyDaysAgo,
-          ),
-        )
-
-        if (oldestDate < thirtyDaysAgo) {
-          hasMore = false
-        } else {
-          page++
-        }
-      }
-
-      // Aggregate by day
-      const dailyMap = new Map<string, { expenses: number; income: number }>()
-
-      // Initialize all 30 days
-      for (let i = 29; i >= 0; i--) {
-        const d = new Date()
-        d.setDate(d.getDate() - i)
-        const key = d.toISOString().split('T')[0]
-        dailyMap.set(key, { expenses: 0, income: 0 })
-      }
-
-      allEntries.forEach((entry) => {
-        const dateKey = entry.message_timestamp.split('T')[0]
-        const existing = dailyMap.get(dateKey)
-        if (existing) {
-          if (entry.amount < 0) {
-            existing.expenses += Math.abs(entry.amount)
-          } else {
-            existing.income += entry.amount
-          }
-        }
-      })
-
-      // Build chart data with running balance
-      const currentBalance = creditBalance || 0
-      const chartEntries: DailyChartData[] = []
-      const sortedDays = Array.from(dailyMap.entries()).sort(([a], [b]) =>
-        a.localeCompare(b),
-      )
-
-      // Calculate balance for each day by working backwards
-      let runningBalance = currentBalance
-      const balanceByDay = new Map<string, number>()
-
-      for (let i = sortedDays.length - 1; i >= 0; i--) {
-        const [dateKey, data] = sortedDays[i]
-        balanceByDay.set(dateKey, runningBalance)
-        runningBalance = runningBalance + data.expenses - data.income
-      }
-
-      sortedDays.forEach(([dateKey, data]) => {
-        chartEntries.push({
-          date: dateKey,
-          expenses: data.expenses,
-          balance: balanceByDay.get(dateKey) || 0,
-        })
-      })
-
-      setDailyChartData(chartEntries)
-    } catch (err) {
-      console.error('Error fetching chart data:', err)
-    } finally {
-      setChartLoading(false)
-    }
-  }, [account?.address, creditBalance])
-
   useEffect(() => {
-    fetchDailyData()
-  }, [fetchDailyData])
+    setActivity(undefined)
+    if (!address || creditBalance == null) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const api = getApiServer()
+    const request = { address, balance: creditBalance, revision }
+    const fetchPage = async (
+      page: number,
+      startDate: number,
+    ): Promise<ActivityPage> => {
+      signal.throwIfAborted()
+      const params = new URLSearchParams({
+        pagination: '200',
+        page: String(page),
+        startDate: String(startDate),
+      })
+      const response = await fetch(
+        `${api}/api/v0/addresses/${address}/credit_history?${params}`,
+        { signal },
+      )
+      // The API returns 404 for an empty history, including out-of-range pages.
+      if (page === 1 && response.status === 404)
+        return { credit_history: [], pagination_total: 0, pagination_page: 1 }
+      if (!response.ok) throw new Error(`History API error: ${response.status}`)
+      return response.json()
+    }
+    loadCreditActivity(creditBalance, fetchPage).then(
+      (points) => {
+        if (!signal.aborted) setActivity({ ...request, points, error: false })
+      },
+      () => {
+        if (!signal.aborted)
+          setActivity({ ...request, points: [], error: true })
+      },
+    )
+    return () => controller.abort()
+  }, [address, creditBalance, revision])
+
+  const current =
+    activity &&
+    activity.address === address &&
+    activity.balance === creditBalance &&
+    activity.revision === revision
+      ? activity
+      : undefined
 
   return {
     serviceTypePieData,
     expenseSharePieData,
-    dailyChartData,
-    chartLoading,
+    dailyChartData: current?.points ?? [],
+    chartLoading: !!address && creditBalance != null && !current,
+    waitingForBalance: !!address && creditBalance == null,
+    chartError: !!current?.error,
+    retryChart: () => setRevision((n) => n + 1),
   }
 }
