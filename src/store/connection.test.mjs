@@ -55,6 +55,13 @@ test('omitted or undefined credits retain the previous balance', () => {
   assert.equal(update({ creditBalance: undefined }).creditBalance, 3600)
 })
 
+test('omitted or undefined tokens retain the previous balance independently', () => {
+  assert.equal(update({}).balance, 12)
+  assert.equal(update({ balance: undefined }).balance, 12)
+  assert.equal(update({ creditBalance: 0 }).balance, 12)
+  assert.equal(update({ balance: 0 }).creditBalance, 3600)
+})
+
 test('a chain change still clears both balances', () => {
   const next = update({ blockchain: 'other', balance: 0, creditBalance: 0 })
   assert.equal(next.balance, undefined)
