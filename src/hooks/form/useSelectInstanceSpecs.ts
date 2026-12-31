@@ -1,4 +1,9 @@
-import { CRNSpecs, ReducedCRNSpecs } from '@/domain/node'
+import type { PricingAggregate } from '@/domain/cost'
+import {
+  type GpuTier,
+  type InstanceTier,
+  updateSpecsStorage,
+} from '@/domain/instanceTier'
 import { EntityType } from '@/helpers/constants'
 import { convertByteUnits } from '@/helpers/utils'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
@@ -8,24 +13,8 @@ import { useAccountVouchers } from '../common/useAccountVouchers'
 import { AggregatedNodeSpecs } from '../common/useAggregatedNodeSpecs'
 import { useStableValue } from '../common/useStableValue'
 
-export type InstanceSpecsField = ReducedCRNSpecs & {
-  disabled?: boolean
-  disabledReason?: string
-}
-
-export function updateSpecsStorage(
-  specs: InstanceSpecsField,
-  isPersistent = true,
-): InstanceSpecsField {
-  return {
-    ...specs,
-    disabled: false,
-    storage: convertByteUnits(specs.cpu * 2 * (isPersistent ? 10 : 1), {
-      from: 'GiB',
-      to: 'MiB',
-    }),
-  }
-}
+export type InstanceSpecsField = InstanceTier
+export { updateSpecsStorage }
 
 export type UseSelectInstanceSpecsProps = {
   name?: string
@@ -34,16 +23,16 @@ export type UseSelectInstanceSpecsProps = {
   type: EntityType.Instance | EntityType.GpuInstance | EntityType.Program
   gpuModel?: string
   isPersistent?: boolean
-  nodeSpecs?: CRNSpecs
   aggregatedSpecs?: AggregatedNodeSpecs
 }
 
 export type UseSelectInstanceSpecsReturn = {
   specsCtrl: UseControllerReturn<any, any>
   options: InstanceSpecsField[]
+  pricingAggregate?: PricingAggregate
+  gpuTiers?: GpuTier[]
   type: EntityType.Instance | EntityType.GpuInstance | EntityType.Program
   isPersistent: boolean
-  nodeSpecs?: CRNSpecs
   showOpenClawSpotlight?: boolean
 }
 
@@ -57,7 +46,10 @@ export function useSelectInstanceSpecs({
   aggregatedSpecs,
   ...rest
 }: UseSelectInstanceSpecsProps): UseSelectInstanceSpecsReturn {
-  const { defaultTiers } = useDefaultTiers({ type, gpuModel })
+  const { defaultTiers, pricingAggregate, gpuTiers } = useDefaultTiers({
+    type,
+    gpuModel,
+  })
   const { vouchers } = useAccountVouchers()
 
   // Filter tiers based on aggregated specs (union of all available nodes)
@@ -195,15 +187,15 @@ export function useSelectInstanceSpecs({
       const firstAvailableTier = options[0]
       if (firstAvailableTier) {
         hasAutoSelectedRef.current = true
-        onChange(updateSpecsStorage(firstAvailableTier, isPersistent))
+        onChange(updateSpecsStorage(firstAvailableTier, isPersistent, type))
       }
     }
-  }, [options, optionsKey, isPersistent, value, onChange])
+  }, [options, optionsKey, isPersistent, type, value, onChange])
 
   useEffect(() => {
     if (!value) return
 
-    let updatedSpecs = updateSpecsStorage(value, isPersistent)
+    let updatedSpecs = updateSpecsStorage(value, isPersistent, type)
     if (updatedSpecs.storage === value.storage) return
 
     if (updatedSpecs.disabled) {
@@ -211,11 +203,13 @@ export function useSelectInstanceSpecs({
     }
 
     onChange(updatedSpecs)
-  }, [isPersistent, value, onChange, options])
+  }, [isPersistent, type, value, onChange, options])
 
   return {
     specsCtrl,
     options,
+    pricingAggregate,
+    gpuTiers,
     type,
     isPersistent,
     ...rest,

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { CRNSpecs, NodeManager, ReducedCRNSpecs } from '@/domain/node'
+import { nodeSelectionKey } from '@/domain/instanceTier'
 import { useStableValue } from './useStableValue'
 
 export type UseAutoSelectNodeProps = {
@@ -55,7 +56,7 @@ export function useAutoSelectNode({
   }, [selectedSpecs, validNodes, gpuModel])
 
   // Stabilize compatibleNodes to prevent infinite loops
-  const compatibleNodesKey = filteredNodes.map((n) => n.hash).join(',')
+  const compatibleNodesKey = filteredNodes.map(nodeSelectionKey).join(',')
   const compatibleNodes = useStableValue(filteredNodes, compatibleNodesKey)
 
   // Count distinct nodes (not GPU-node pairs, which may be duplicated via flatMap)
@@ -72,7 +73,10 @@ export function useAutoSelectNode({
   }, [enabled, compatibleNodes])
 
   // Stabilize autoSelectedNode to prevent infinite loops
-  const autoSelectedNode = useStableValue(selectedNode, selectedNode?.hash)
+  const autoSelectedNode = useStableValue(
+    selectedNode,
+    selectedNode && nodeSelectionKey(selectedNode),
+  )
 
   return {
     autoSelectedNode,

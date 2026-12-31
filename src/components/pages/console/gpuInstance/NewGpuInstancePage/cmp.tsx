@@ -211,7 +211,6 @@ export default function NewGpuInstancePage({ mainRef }: PageProps) {
                 type={EntityType.GpuInstance}
                 gpuModel={node?.selectedGpu?.model}
                 isPersistent
-                nodeSpecs={nodeSpecs}
                 aggregatedSpecs={aggregatedSpecs}
               >
                 {!node && (

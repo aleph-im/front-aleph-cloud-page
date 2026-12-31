@@ -7,6 +7,8 @@
     "dev:https": "next dev --webpack --experimental-https",
     "build": "next build --webpack",
     "start": "next start",
+    "test": "node scripts/check-test-node.mjs && node --test src/domain/instanceTier.test.mjs",
+    "test:selector": "node scripts/check-test-node.mjs && node --test src/components/form/SelectInstanceSpecs/useTierSort.test.mjs",
     "lint": "eslint src --ext .js,.jsx,.ts,.tsx",
     "lint:fix": "eslint src --ext .js,.jsx,.ts,.tsx --fix",
     "sandbox": "scripts/sandbox.sh",

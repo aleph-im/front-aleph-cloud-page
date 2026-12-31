@@ -56,7 +56,6 @@ export default function NewInstancePage({ mainRef }: PageProps) {
     errors,
     cost,
     node,
-    nodeSpecs,
     lastVersion,
     selectedModal,
     setSelectedModal,
@@ -163,7 +162,6 @@ export default function NewInstancePage({ mainRef }: PageProps) {
                 control={control}
                 type={EntityType.Instance}
                 isPersistent
-                nodeSpecs={nodeSpecs}
                 aggregatedSpecs={aggregatedSpecs}
                 showOpenClawSpotlight
               />

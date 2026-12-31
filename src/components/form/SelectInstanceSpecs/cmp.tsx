@@ -1,4 +1,4 @@
-import React, { KeyboardEvent, memo, useEffect, useState } from 'react'
+import React, { KeyboardEvent, memo, useCallback, useMemo } from 'react'
 /* eslint-disable @next/next/no-img-element */
 import { useSelectInstanceSpecs } from '@/hooks/form/useSelectInstanceSpecs'
 import {
@@ -9,21 +9,21 @@ import {
   TableColumn,
   TextGradient,
 } from '@aleph-front/core'
-import { useCallback, useMemo } from 'react'
 import { convertByteUnits } from '@/helpers/utils'
 import { SelectInstanceSpecsProps, SpecsDetail } from './types'
 import { EntityType } from '@/helpers/constants'
 import Price from '@/components/common/Price'
 import Table from '@/components/common/Table'
-import { PriceType } from '@/domain/cost'
-import { useCostManager } from '@/hooks/common/useManager/useCostManager'
-import { useGpuPricingType } from '@/hooks/common/useGpuPricingType'
+import { tierHourlyCredits } from '@/domain/instanceTier'
 import InfoTooltipButton from '@/components/common/InfoTooltipButton'
+import { priceSortValue, useTierSort } from './useTierSort'
 
 export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
   const {
     specsCtrl,
     options,
+    pricingAggregate,
+    gpuTiers,
     type,
     isPersistent,
     showOpenClawSpotlight = false,
@@ -57,15 +57,22 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
         label: 'Price',
         align: 'right',
         sortable: true,
-        sortBy: (row: SpecsDetail) => row.price,
+        sortBy: priceSortValue,
         render: (row: SpecsDetail) => (
           <span tw="flex items-center justify-end gap-1">
-            <Price
-              type="credit"
-              value={row.price}
-              duration={'h'}
-              decimals={4}
-            />
+            {row.price === undefined ? (
+              <span>—</span>
+            ) : (
+              <Price
+                type="credit"
+                value={row.price}
+                duration={'h'}
+                decimals={
+                  // Six USD decimals preserve whole credits (129,375 credits/h = $0.129375/h).
+                  type === EntityType.GpuInstance ? 6 : 4
+                }
+              />
+            )}
           </span>
         ),
       },
@@ -133,64 +140,10 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
 
   // ------------------------------------------
 
-  const [prices, setPrices] = useState<number[]>([])
   const { cpu } = specsCtrl.field.value || {}
 
-  const costManager = useCostManager()
-
-  // Use the GPU device from nodeSpecs to determine if it's premium or standard
-  const { nodeSpecs } = props || {}
-  const gpuDevice = nodeSpecs?.selectedGpu
-
-  // Use the useGpuPricingType hook to determine the correct pricing type for GPU instances
-  // Default to standard pricing if no GPU device is available
-  const { priceType: gpuPriceType = PriceType.InstanceGpuStandard } =
-    useGpuPricingType({
-      gpuDevice,
-    })
-
-  const priceType: PriceType = useMemo(() => {
-    if (type === EntityType.Program) {
-      return isPersistent ? PriceType.ProgramPersistent : PriceType.Program
-    }
-
-    if (type === EntityType.GpuInstance) {
-      // Use the price type determined by the useGpuPricingType hook
-      return gpuPriceType
-    }
-
-    return PriceType.Instance
-  }, [type, isPersistent, gpuPriceType])
-
-  // @note: This is a quick fix for getting prices from aggregate.
-  // @todo: Refactor toget options from price aggregate too
-  useEffect(() => {
-    async function load(): Promise<void> {
-      if (!costManager) return
-
-      const loadedData = await Promise.all(
-        options.map(async (specs) => {
-          const pricesAggregate = await costManager.getPricesAggregate()
-          const prices = pricesAggregate[priceType]
-
-          const computeUnitPrice = prices.price.computeUnit['credit']
-
-          const computeTotalCost = specs.cpu * Number(computeUnitPrice)
-
-          return computeTotalCost
-        }),
-      )
-
-      if (!loadedData) return
-
-      setPrices(loadedData)
-    }
-
-    load()
-  }, [costManager, options, priceType])
-
   const data = useMemo(() => {
-    return options.map((specs, i) => {
+    return options.map((specs) => {
       const { storage, ram } = specs
       const isActive = cpu === specs.cpu
 
@@ -207,10 +160,18 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
           to: 'GiB',
           displayUnit: true,
         }),
-        price: prices[i],
+        price: tierHourlyCredits(
+          pricingAggregate,
+          specs,
+          type,
+          isPersistent,
+          gpuTiers,
+        ),
       }
     })
-  }, [cpu, options, prices])
+  }, [cpu, options, pricingAggregate, type, isPersistent, gpuTiers])
+
+  const { sortedData, handleSort } = useTierSort(data)
 
   const getRowKey = useCallback((row: SpecsDetail) => row.specs.cpu + '', [])
 
@@ -256,7 +217,8 @@ export const SelectInstanceSpecs = memo((props: SelectInstanceSpecsProps) => {
           rowKey={getRowKey}
           rowProps={handleRowProps}
           columns={columns}
-          data={data}
+          data={sortedData}
+          onSort={handleSort}
           clickableRows
         />
         {specsCtrl.fieldState.error && (
