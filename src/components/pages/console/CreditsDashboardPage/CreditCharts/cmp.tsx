@@ -33,6 +33,9 @@ const CreditCharts = ({
   const {
     serviceTypePieData,
     expenseSharePieData,
+    waitingForBalance,
+    chartError,
+    retryChart,
     dailyChartData,
     chartLoading,
   } = useCreditCharts(costsResources)
@@ -202,7 +205,22 @@ const CreditCharts = ({
               >
                 30-Day Activity
               </TextGradient>
-              {dailyChartData.length > 0 ? (
+              {dailyChartData.length > 0 && (
+                <p className="tp-body3 text-base2" tw="mb-2">
+                  Days use UTC. Expired credits can affect past balance
+                  estimates.
+                </p>
+              )}
+              {waitingForBalance ? (
+                <p role="status">Waiting for the credit balance.</p>
+              ) : chartError ? (
+                <p role="alert">
+                  Activity history is unavailable.{' '}
+                  <button type="button" tw="underline" onClick={retryChart}>
+                    Retry activity
+                  </button>
+                </p>
+              ) : dailyChartData.length > 0 ? (
                 <ResponsiveContainer width="100%" height={250}>
                   <LineChart data={dailyChartData}>
                     <XAxis
@@ -241,7 +259,7 @@ const CreditCharts = ({
                       yAxisId="expenses"
                       type="monotone"
                       dataKey="expenses"
-                      name="Daily Expenses"
+                      name="Daily service expenses"
                       stroke={theme.color.main0}
                       strokeWidth={2}
                       dot={false}
@@ -250,7 +268,7 @@ const CreditCharts = ({
                       yAxisId="balance"
                       type="monotone"
                       dataKey="balance"
-                      name="Balance"
+                      name="Estimated balance"
                       stroke={theme.color.info}
                       strokeWidth={2}
                       dot={false}
