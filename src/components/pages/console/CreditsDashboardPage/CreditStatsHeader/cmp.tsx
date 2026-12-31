@@ -24,6 +24,29 @@ import { SectionTitle } from '@/components/common/CompositeTitle'
 import { useCreditCharts } from '../CreditCharts/hook'
 import { CreditStatsHeaderProps } from './types'
 
+function CostPanel({
+  show,
+  wide = false,
+  children,
+}: {
+  show: boolean
+  wide?: boolean
+  children: React.ReactNode
+}) {
+  if (!show) return null
+  return (
+    <div
+      style={{
+        flex: wide ? '2 1 20rem' : '1 1 12rem',
+        minWidth: wide ? '20rem' : '12rem',
+        display: 'flex',
+      }}
+    >
+      {children}
+    </div>
+  )
+}
+
 const CreditStatsHeader = ({
   isConnected,
   accountCreditBalance,
@@ -72,7 +95,7 @@ const CreditStatsHeader = ({
     chartLoading,
   } = useCreditCharts(costsResources)
 
-  const isLoading = costsLoading || chartLoading
+  const showStats = costsLoading || !!costsSummary
 
   return (
     <section tw="px-0 pb-6 pt-12 lg:pb-5">
@@ -93,7 +116,7 @@ const CreditStatsHeader = ({
           </NoisyContainer>
         </div>
 
-        <div style={{ flex: '1 1 12rem', minWidth: '12rem', display: 'flex' }}>
+        <CostPanel show={showStats}>
           <NoisyContainer tw="w-full">
             <p className="tp-info text-base2">TOTAL SPENT</p>
             {costsLoading ? (
@@ -104,9 +127,9 @@ const CreditStatsHeader = ({
               </p>
             )}
           </NoisyContainer>
-        </div>
+        </CostPanel>
 
-        <div style={{ flex: '2 1 20rem', minWidth: '20rem', display: 'flex' }}>
+        <CostPanel show={showStats} wide>
           <NoisyContainer tw="w-full">
             <p className="tp-info text-base2">EXPENSE RATES</p>
             {costsLoading ? (
@@ -155,7 +178,7 @@ const CreditStatsHeader = ({
               </p>
             )}
           </NoisyContainer>
-        </div>
+        </CostPanel>
       </div>
 
       {/* Low balance warning */}
@@ -231,14 +254,12 @@ const CreditStatsHeader = ({
           disabled: !isConnected,
         }}
       >
-        {isLoading ? (
+        {chartLoading ? (
           <Skeleton width="100%" height="16rem" />
         ) : (
           <div tw="flex gap-6 flex-wrap items-stretch">
             {/* Pie Charts */}
-            <div
-              style={{ flex: '1 1 12rem', minWidth: '12rem', display: 'flex' }}
-            >
+            <CostPanel show={!!costsSummary}>
               <Card1 tw="w-full">
                 <div tw="flex flex-col items-center">
                   <TextGradient
@@ -312,11 +333,9 @@ const CreditStatsHeader = ({
                   )}
                 </div>
               </Card1>
-            </div>
+            </CostPanel>
 
-            <div
-              style={{ flex: '1 1 12rem', minWidth: '12rem', display: 'flex' }}
-            >
+            <CostPanel show={!!costsSummary}>
               <Card1 tw="w-full">
                 <div tw="flex flex-col items-center">
                   <TextGradient
@@ -390,7 +409,7 @@ const CreditStatsHeader = ({
                   )}
                 </div>
               </Card1>
-            </div>
+            </CostPanel>
 
             {/* Line Chart */}
             <div

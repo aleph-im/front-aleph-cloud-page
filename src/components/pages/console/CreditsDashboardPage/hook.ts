@@ -32,7 +32,9 @@ export function useCreditsDashboardPage(): UseCreditsDashboardPageReturn {
     summary: costsSummary,
     resources: costsResources,
     loading: costsLoading,
-  } = useServiceCosts()
+    error: costsError,
+    refetch: retryCosts,
+  } = useServiceCosts({ includeResources: true })
 
   // Payment history (purchases)
   const { history: purchaseHistory, loading: purchaseHistoryLoading } =
@@ -52,6 +54,8 @@ export function useCreditsDashboardPage(): UseCreditsDashboardPageReturn {
     costsSummary,
     costsResources,
     costsLoading,
+    costsError,
+    retryCosts,
     purchaseHistory,
     purchaseHistoryLoading,
     handleOpenTopUpModal,
