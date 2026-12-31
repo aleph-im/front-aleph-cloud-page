@@ -5,6 +5,7 @@ import { CenteredContainer } from '@/components/common/CenteredContainer'
 import { useCreditsDashboardPage } from './hook'
 import CreditStatsHeader from './CreditStatsHeader'
 import RecentPurchases from './RecentPurchases'
+import SpendingAlert from './SpendingAlert'
 import CreditHistory from './CreditHistory'
 import ServiceCosts from './ServiceCosts'
 import ExpiringBalances from './ExpiringBalances'
@@ -42,6 +43,10 @@ export default function CreditsDashboardPage() {
           costsResources={costsResources}
           costsLoading={costsLoading}
         />
+
+        {accountAddress && (
+          <SpendingAlert key={accountAddress} address={accountAddress} />
+        )}
 
         <RecentPurchases
           isConnected={isConnected}
