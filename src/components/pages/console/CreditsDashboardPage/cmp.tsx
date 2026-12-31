@@ -37,22 +37,27 @@ export default function CreditsDashboardPage() {
         />
       </Head>
       <CenteredContainer $variant="xl">
-        {costsError ? (
+        {costsError && (
           <p role="alert" tw="py-6">
             Service costs are unavailable.{' '}
             <button type="button" tw="underline" onClick={retryCosts}>
               Retry
             </button>
           </p>
-        ) : (
-          <CreditStatsHeader
-            isConnected={isConnected}
-            accountCreditBalance={accountCreditBalance}
-            costsSummary={costsSummary}
-            costsResources={costsResources}
-            costsLoading={costsLoading}
-          />
         )}
+        {costsLoading && costsSummary && (
+          <p role="status">
+            Updating service costs. Showing the previous figures.
+          </p>
+        )}
+        <CreditStatsHeader
+          key={accountAddress}
+          isConnected={isConnected}
+          accountCreditBalance={accountCreditBalance}
+          costsSummary={costsSummary}
+          costsResources={costsResources}
+          costsLoading={costsLoading && !costsSummary}
+        />
 
         <RecentPurchases
           isConnected={isConnected}
@@ -69,7 +74,7 @@ export default function CreditsDashboardPage() {
           handleOpenTransferModal={handleOpenTransferModal}
         />
 
-        {!costsError && (
+        {costsSummary && (
           <ServiceCosts
             isConnected={isConnected}
             costsResources={costsResources}
