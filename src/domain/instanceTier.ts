@@ -83,6 +83,7 @@ export function gpuTiersForModel(
 ): GpuTier[] | undefined {
   const options: GpuTier[] = []
   const groups = [pricing.instanceGpuStandard, pricing.instanceGpuPremium]
+  const unidentified: InstanceTier[] = []
   let incomplete = false
 
   for (const group of groups) {
@@ -92,7 +93,9 @@ export function gpuTiersForModel(
     }
     for (const tier of group.tiers) {
       if (typeof tier?.model !== 'string' || !tier.model.trim()) {
-        incomplete = true
+        const specs = tierSpecs(group.computeUnit, tier?.computeUnits)
+        if (specs) unidentified.push(specs)
+        else incomplete = true
         continue
       }
       if (tier.model !== gpuModel) continue
@@ -120,10 +123,18 @@ export function gpuTiersForModel(
     }
   }
 
-  // A missing listing can conceal a conflicting quote for the same shape.
-  if (incomplete) {
+  // An unnamed listing with known specs cannot conflict with a different
+  // shape. If even its dimensions are unknown, keep withholding all quotes.
+  if (incomplete || unidentified.length) {
     if (!options.length) return
-    for (const option of options) option.hourlyCredits = undefined
+    for (const option of options) {
+      if (
+        incomplete ||
+        unidentified.some((specs) => sameSpecs(specs, option.specs))
+      ) {
+        option.hourlyCredits = undefined
+      }
+    }
   }
   return options
 }

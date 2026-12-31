@@ -14,8 +14,8 @@ export function useTierSort(data: SpecsDetail[]): {
   const [sortRows, setSortRows] = useState<SortRows>()
   const handleSort = useCallback<HandleSort>((sort, column) => {
     const apply: SortRows = (rows) => {
-      // The price header can change. Identify its accessor, then sort only
-      // quoted tiers so missing prices stay last in either direction.
+      // Core Table 1.35.4 passes the original column to onSort. This relies
+      // on sortBy retaining its identity even if the header is renamed.
       if (column?.sortBy !== priceSortValue) return sort(rows) ?? rows
       const quoted = rows.filter((row) => row.price !== undefined)
       const missing = rows.filter((row) => row.price === undefined)

@@ -284,3 +284,26 @@ test('ordinary storage defaults to 20 GiB per CPU and uses 2 GiB for transient p
   assert.equal(updateSpecsStorage(tier, true, 'program').storage, 61440)
   assert.equal(updateSpecsStorage(tier, false, 'program').storage, 6144)
 })
+
+test('an unidentified GPU only hides a potentially conflicting quote', () => {
+  const valid = group('fixture', 3, '43125')
+  valid.tiers.push({ model: 'fixture', computeUnits: 16 })
+  const unknown = group('   ', 3, '86250')
+  for (const [standard, premium] of [
+    [valid, unknown],
+    [unknown, valid],
+  ]) {
+    const rates = { instanceGpuStandard: standard, instanceGpuPremium: premium }
+    assert.equal(quote(rtx, 'fixture', rates), undefined)
+    assert.equal(quote(a100, 'fixture', rates), 690000)
+    assert.equal(gpuTiersForModel(rates, 'unlisted'), undefined)
+  }
+})
+
+test('an unknown GPU with invalid dimensions still blocks all quotes', () => {
+  const unknown = group('', 0, '86250')
+  assert.equal(
+    quote(a100, 'A100', { ...pricing, instanceGpuStandard: unknown }),
+    undefined,
+  )
+})
