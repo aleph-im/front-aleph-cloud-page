@@ -1,3 +1,4 @@
+import { creditRunTime } from '@/domain/creditRunTime'
 import { useEffect, useState, useMemo, Dispatch, SetStateAction } from 'react'
 import { useConnection } from '@/hooks/common/useConnection'
 import { useServiceCosts } from '@/hooks/common/useServiceCosts'
@@ -9,13 +10,8 @@ import { CreditPaymentHistoryItem } from '@/domain/credit'
 export type UseCreditsDashboardReturn = {
   // Balance & costs
   runRateDays: number
-  runRate: {
-    totalHours: number
-    years: number
-    months: number
-    days: number
-    hours: number
-  } | null
+  runRate: ReturnType<typeof creditRunTime>['runRate']
+  runRateLabel: string | null
   costsLoading: boolean
   accountCreditBalance?: number
 
@@ -67,24 +63,10 @@ export function useCreditsDashboard(): UseCreditsDashboardReturn {
   // Use /costs API for run rate calculation
   const { summary: costsSummary, loading: costsLoading } = useServiceCosts()
 
-  const runRate = useMemo(() => {
-    if (!accountCreditBalance || accountCreditBalance <= 0 || !costsSummary) {
-      return null
-    }
-
-    // total_cost_credit is credits per second
-    const perSecond = parseFloat(costsSummary.total_cost_credit)
-    if (perSecond <= 0) return null
-
-    const costPerHour = perSecond * 3600
-    const totalHours = accountCreditBalance / costPerHour
-    const years = Math.floor(totalHours / (24 * 365))
-    const months = Math.floor((totalHours % (24 * 365)) / (24 * 30))
-    const days = Math.floor((totalHours % (24 * 30)) / 24)
-    const hours = Math.floor(totalHours % 24)
-
-    return { totalHours, years, months, days, hours }
-  }, [accountCreditBalance, costsSummary])
+  const { runRate, label: runRateLabel } = creditRunTime(
+    accountCreditBalance,
+    costsSummary?.total_cost_credit,
+  )
 
   const runRateDays = runRate ? Math.floor(runRate.totalHours / 24) : 0
 
@@ -99,6 +81,7 @@ export function useCreditsDashboard(): UseCreditsDashboardReturn {
     // Balance & costs
     runRateDays,
     runRate,
+    runRateLabel,
     costsLoading,
     accountCreditBalance,
 
