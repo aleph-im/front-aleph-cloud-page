@@ -1,3 +1,4 @@
+import { fetchStorageBlob } from './storageDownload'
 import JSZip from 'jszip'
 import { Account } from '@aleph-sdk/account'
 import { EntityMessageStatus } from '@/helpers/messageStatus'
@@ -205,8 +206,7 @@ export class ProgramManager
     const storeMessage = (await this.messageManager.get(ref)) as StoreMessage
     const volumeRef = storeMessage.content.item_hash
 
-    const req = await fetch(`${programStorageURL}${volumeRef}`)
-    const blob = await req.blob()
+    const blob = await fetchStorageBlob(`${programStorageURL}${volumeRef}`)
 
     return downloadBlob(blob, `VM_${program.id.slice(-12)}.zip`)
   }

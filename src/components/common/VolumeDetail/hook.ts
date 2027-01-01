@@ -80,8 +80,16 @@ export function useVolumeDetail({
     if (!manager) throw Err.ConnectYourWallet
     if (!volume) throw Err.WebsiteNotFound
 
-    await manager.download(volume)
-  }, [manager, volume])
+    try {
+      await manager.download(volume)
+    } catch {
+      noti?.add({
+        variant: 'error',
+        title: 'Download failed',
+        text: 'Could not download the full file. Please try again.',
+      })
+    }
+  }, [manager, volume, noti])
 
   return {
     volume,

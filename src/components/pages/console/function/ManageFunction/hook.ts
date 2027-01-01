@@ -1,3 +1,4 @@
+import { useNotification } from '@aleph-front/core'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/router'
 import { Program } from '@/domain/program'
@@ -76,6 +77,7 @@ export type ManageFunction = UseExecutableActionsReturn & {
 
 export function useManageFunction(): ManageFunction {
   const router = useRouter()
+  const noti = useNotification()
   const { hash } = router.query
 
   const { entities } = useRequestPrograms({ ids: hash as string })
@@ -246,10 +248,16 @@ export function useManageFunction(): ManageFunction {
     try {
       setDownloadLoading(true)
       await programManager.download(program)
+    } catch {
+      noti?.add({
+        variant: 'error',
+        title: 'Download failed',
+        text: 'Could not download the full file. Please try again.',
+      })
     } finally {
       setDownloadLoading(false)
     }
-  }, [programManager, program])
+  }, [programManager, program, noti])
 
   const downloadDisabled = useMemo(() => {
     if (!programManager) return true
