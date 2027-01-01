@@ -1,3 +1,4 @@
+import { fetchStorageBlob } from './storageDownload'
 import { Account } from '@aleph-sdk/account'
 import { EntityMessageStatus } from '@/helpers/messageStatus'
 import {
@@ -273,8 +274,7 @@ export class VolumeManager implements EntityManager<Volume, AddVolume> {
         ? String(volumeOrId.filename)
         : `Volume_${volumeId.slice(-12)}.sqsh`
 
-    const req = await fetch(`${programStorageURL}${volumeId}`)
-    const blob = await req.blob()
+    const blob = await fetchStorageBlob(`${programStorageURL}${volumeId}`)
 
     return downloadBlob(blob, filename)
   }
